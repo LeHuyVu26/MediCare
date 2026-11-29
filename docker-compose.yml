@@ -1,0 +1,148 @@
+name: medicare
+
+x-service-env: &service-env
+  TZ: Asia/Ho_Chi_Minh
+  JWT_SECRET: ${JWT_SECRET:-medicare-jwt-secret-please-change-0123456789}
+  INTERNAL_API_KEY: ${INTERNAL_API_KEY:-medicare-internal-key-please-change}
+
+x-postgres: &postgres
+  image: postgres:16-alpine
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U medicare"]
+    interval: 5s
+    timeout: 3s
+    retries: 10
+
+x-healthcheck: &service-healthcheck
+  test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+  interval: 10s
+  timeout: 5s
+  retries: 10
+  start_period: 15s
+
+services:
+  # ======================= DATABASES (mỗi service một PostgreSQL riêng) =======================
+  auth-db:
+    <<: *postgres
+    environment: { POSTGRES_USER: medicare, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-medicare_pg_pass}", POSTGRES_DB: auth_db }
+    volumes: [auth-db-data:/var/lib/postgresql/data]
+  doctor-db:
+    <<: *postgres
+    environment: { POSTGRES_USER: medicare, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-medicare_pg_pass}", POSTGRES_DB: doctor_db }
+    volumes: [doctor-db-data:/var/lib/postgresql/data]
+  appointment-db:
+    <<: *postgres
+    environment: { POSTGRES_USER: medicare, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-medicare_pg_pass}", POSTGRES_DB: appointment_db }
+    volumes: [appointment-db-data:/var/lib/postgresql/data]
+  payment-db:
+    <<: *postgres
+    environment: { POSTGRES_USER: medicare, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-medicare_pg_pass}", POSTGRES_DB: payment_db }
+    volumes: [payment-db-data:/var/lib/postgresql/data]
+
+  # ============================= MICROSERVICES =============================
+  auth-service:
+    build: ./services/auth
+    restart: unless-stopped
+    environment:
+      <<: *service-env
+      DATABASE_URL: postgresql+psycopg2://medicare:${POSTGRES_PASSWORD:-medicare_pg_pass}@auth-db:5432/auth_db
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@medicare.vn}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@123}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+    depends_on:
+      auth-db: { condition: service_healthy }
+    healthcheck: *service-healthcheck
+    ports: ["8001:8000"]   # chỉ để xem Swagger khi phát triển
+
+  doctor-service:
+    build: ./services/doctor
+    restart: unless-stopped
+    environment:
+      <<: *service-env
+      DATABASE_URL: postgresql+psycopg2://medicare:${POSTGRES_PASSWORD:-medicare_pg_pass}@doctor-db:5432/doctor_db
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+    depends_on:
+      doctor-db: { condition: service_healthy }
+    healthcheck: *service-healthcheck
+    ports: ["8002:8000"]
+
+  appointment-service:
+    build: ./services/appointment
+    restart: unless-stopped
+    environment:
+      <<: *service-env
+      DATABASE_URL: postgresql+psycopg2://medicare:${POSTGRES_PASSWORD:-medicare_pg_pass}@appointment-db:5432/appointment_db
+      DOCTOR_SERVICE_URL: http://doctor-service:8000
+      PAYMENT_SERVICE_URL: http://payment-service:8000
+      PAYMENT_TIMEOUT_MINUTES: ${PAYMENT_TIMEOUT_MINUTES:-15}
+      CANCEL_BEFORE_HOURS: ${CANCEL_BEFORE_HOURS:-2}
+    depends_on:
+      appointment-db: { condition: service_healthy }
+      doctor-service: { condition: service_healthy }
+    healthcheck: *service-healthcheck
+    ports: ["8003:8000"]
+
+  payment-service:
+    build: ./services/payment
+    restart: unless-stopped
+    environment:
+      <<: *service-env
+      DATABASE_URL: postgresql+psycopg2://medicare:${POSTGRES_PASSWORD:-medicare_pg_pass}@payment-db:5432/payment_db
+      APPOINTMENT_SERVICE_URL: http://appointment-service:8000
+      PAYMENT_MODE: ${PAYMENT_MODE:-mock}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}
+      VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
+      VNPAY_URL: ${VNPAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+    depends_on:
+      payment-db: { condition: service_healthy }
+    healthcheck: *service-healthcheck
+    ports: ["8004:8000"]
+
+  # ============================= API GATEWAY + WEB UI =============================
+  gateway:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./gateway/proxy_params.conf:/etc/nginx/medicare_proxy.conf:ro
+      - ./frontend:/usr/share/nginx/html:ro
+    depends_on:
+      auth-service: { condition: service_healthy }
+      doctor-service: { condition: service_healthy }
+      appointment-service: { condition: service_healthy }
+      payment-service: { condition: service_healthy }
+    ports: ["8080:80"]     # <- cổng duy nhất cần public qua ngrok
+
+  # ============================= MONITORING =============================
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    restart: unless-stopped
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports: ["9090:9090"]
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin123}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/medicare.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on: [prometheus]
+    ports: ["3000:3000"]
+
+volumes:
+  auth-db-data:
+  doctor-db-data:
+  appointment-db-data:
+  payment-db-data:
+  prometheus-data:
+  grafana-data:

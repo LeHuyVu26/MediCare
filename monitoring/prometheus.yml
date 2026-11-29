@@ -1,0 +1,17 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: auth-service
+    metrics_path: /metrics
+    static_configs: [{ targets: ["auth-service:8000"] }]
+  - job_name: doctor-service
+    metrics_path: /metrics
+    static_configs: [{ targets: ["doctor-service:8000"] }]
+  - job_name: appointment-service
+    metrics_path: /metrics
+    static_configs: [{ targets: ["appointment-service:8000"] }]
+  - job_name: payment-service
+    metrics_path: /metrics
+    static_configs: [{ targets: ["payment-service:8000"] }]
