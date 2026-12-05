@@ -1,8 +1,4 @@
-"""Kiểm thử end-to-end qua API Gateway (cần `docker compose up -d` trước, PAYMENT_MODE=mock).
-
-Chạy:  python tests/e2e_test.py            (mặc định http://localhost:8080)
-       BASE_URL=https://xxxx.ngrok-free.app python tests/e2e_test.py
-"""
+"""Kiểm thử end-to-end qua API Gateway (cần `docker compose up -d` trước, PAYMENT_MODE=mock)"""
 import os
 import sys
 import time
@@ -11,7 +7,7 @@ from datetime import date, timedelta
 
 import httpx
 
-BASE = os.getenv("BASE_URL", "http://localhost:8080").rstrip("/")
+BASE = os.getenv("BASE_URL", "https://craziness-grit-overspend.ngrok-free.dev").rstrip("/")
 client = httpx.Client(base_url=BASE, timeout=15, follow_redirects=False, headers={"ngrok-skip-browser-warning": "1"})
 passed = failed = 0
 
@@ -40,15 +36,21 @@ def main() -> int:
     print(f"E2E trên {BASE}")
 
     print("\n[1] Auth")
-    email = f"e2e-{uuid.uuid4().hex[:8]}@test.vn"
-    r = client.post("/api/auth/register", json={"email": email, "password": "secret123", "full_name": "E2E Patient"})
-    check("đăng ký bệnh nhân", r.status_code == 201, r.text)
-    check("đăng ký trùng email -> 409", client.post("/api/auth/register", json={"email": email, "password": "secret123", "full_name": "E2E"}).status_code == 409)
+    # Đăng ký cần OTP gửi về Gmail thật nên e2e chỉ kiểm tra phần validate (không gửi mail tới địa chỉ lạ)
+    bad = {"password": "secret123", "full_name": "E2E"}
+    check("đăng ký email không phải @gmail.com -> 422", client.post("/api/auth/register", json={**bad, "email": "x.user@yahoo.com"}).status_code == 422)
+    check("đăng ký Gmail sai định dạng -> 422", client.post("/api/auth/register", json={**bad, "email": "ab@gmail.com"}).status_code == 422)
+    check("mã OTP sai định dạng -> 422", client.post("/api/auth/verify-email", json={"email": "nobody123@gmail.com", "code": "abc"}).status_code == 422)
+    check("mã OTP cho email chưa đăng ký -> 400", client.post("/api/auth/verify-email", json={"email": "nobody123@gmail.com", "code": "123456"}).status_code == 400)
+    admin = auth(login("admin@gmail.com", "admin123"))
+    email = f"e2e{uuid.uuid4().hex[:10]}@gmail.com"
+    r = client.post("/api/auth/users", json={"email": email, "password": "secret123", "full_name": "E2E Patient", "role": "patient"}, headers=admin)
+    check("admin tạo bệnh nhân (đã xác minh sẵn)", r.status_code == 201 and r.json()["is_verified"], r.text)
+    check("đăng ký trùng email đã xác minh -> 409", client.post("/api/auth/register", json={**bad, "email": email}).status_code == 409)
     patient = auth(login(email, "secret123"))
     check("GET /auth/me", client.get("/api/auth/me", headers=patient).json()["email"] == email)
     check("không token -> 401", client.get("/api/appointments").status_code == 401)
     check("bệnh nhân không xem được danh sách user -> 403", client.get("/api/auth/users", headers=patient).status_code == 403)
-    admin = auth(login("admin@medicare.vn", "Admin@123"))
 
     print("\n[2] Doctor Service")
     doctors = client.get("/api/doctors").json()
@@ -66,7 +68,7 @@ def main() -> int:
     check("đặt lịch -> 201 PENDING_PAYMENT", r.status_code == 201 and r.json()["status"] == "PENDING_PAYMENT", r.text)
     appt = r.json()
     check("có payment_url", bool(appt.get("payment_url")))
-    other = auth(login("patient@medicare.vn", "Patient@123"))
+    other = auth(login("patient@gmail.com", "patient123"))
     r2 = client.post("/api/appointments", json={"slot_id": slot_id}, headers=other)
     check("đặt trùng slot -> 409", r2.status_code == 409, r2.text)
     txn = appt["payment_url"].rsplit("/", 1)[-1]

@@ -69,9 +69,23 @@ Dừng hệ thống: `docker compose down` (thêm `-v` để xóa luôn dữ li�
 ### Tài khoản demo (seed tự động)
 | Vai trò | Email | Mật khẩu |
 |---|---|---|
-| Quản trị viên | admin@medicare.vn | Admin@123 |
-| Bác sĩ (gắn với *BS. Nguyễn Văn An*) | doctor@medicare.vn | Doctor@123 |
-| Bệnh nhân | patient@medicare.vn | Patient@123 |
+| Quản trị viên | admin@gmail.com | admin123 |
+| Bác sĩ (gắn với *BS. Nguyễn Văn An*) | doctor@gmail.com | doctor123 |
+| Bệnh nhân | patient@gmail.com | patient123 |
+
+### Đăng ký tài khoản & xác minh email (OTP)
+Bệnh nhân đăng ký bằng **họ tên + Gmail (`@gmail.com`) + mật khẩu**. Sau khi đăng ký, hệ thống gửi **mã OTP 6 số** về Gmail đó; nhập đúng mã thì tài khoản mới được kích hoạt (và đăng nhập luôn). Chưa xác minh thì không đăng nhập được.
+
+- Mã có hiệu lực **10 phút**, tối đa **5 lần nhập sai** (sau đó phải gửi lại), gửi lại mã cách nhau **60 giây**; mã được lưu dạng HMAC, không lưu rõ.
+- Email đã đăng ký nhưng chưa xác minh được phép đăng ký lại (ghi đè mật khẩu, gửi mã mới) → người nhập nhầm email không bị "khóa" địa chỉ đó.
+- Tài khoản do admin tạo (bác sĩ/admin) và 3 tài khoản demo mặc định **không cần OTP**.
+
+**Gửi mail thật bằng Gmail** (làm 1 lần):
+1. Dùng một tài khoản Gmail làm "hộp thư gửi", bật *Xác minh 2 bước* tại https://myaccount.google.com/security.
+2. Tạo **App Password** tại https://myaccount.google.com/apppasswords (16 ký tự).
+3. Trong `.env`: `SMTP_USER=<gmail-gửi>@gmail.com` và `SMTP_PASSWORD=<app-password>`, rồi `docker compose up -d`.
+
+Nếu **không** điền `SMTP_USER/SMTP_PASSWORD`, hệ thống chạy chế độ `console`: không gửi mail, mã OTP được in ra log (`docker compose logs auth-service | grep OTP`) — tiện khi dev/test.
 
 Dữ liệu mẫu gồm 5 chuyên khoa, 6 bác sĩ và lịch làm việc 8 ngày tới (nghỉ Chủ nhật). Tắt bằng `SEED_DEMO_DATA=false` trong `.env`.
 
@@ -82,7 +96,8 @@ Dữ liệu mẫu gồm 5 chuyên khoa, 6 bác sĩ và lịch làm việc 8 ngà
 Chỉ cần public **Gateway (cổng 8080)** – mọi service khác nằm sau gateway.
 
 ```bash
-# lần đầu: ngrok config add-authtoken <TOKEN_CỦA_BẠN>
+# bật terminal ở foder chứa ngrok.exe
+ngrok config add-authtoken <TOKEN_CỦA_BẠN>
 ngrok http 8080
 ```
 
@@ -119,7 +134,7 @@ Hệ thống luôn **xác minh chữ ký HMAC-SHA512** và **số tiền** của
 
 1. **Kiến trúc** (1') – mở `docs/ARCHITECTURE.md`: sơ đồ kiến trúc, ERD từng service, vì sao mỗi service một DB.
 2. **Hệ thống chạy** (1') – `docker compose ps` (tất cả healthy) và mở URL ngrok trên điện thoại.
-3. **Bệnh nhân** (3'): đăng ký → đăng nhập → chọn chuyên khoa *Tim mạch* → *Xem lịch* → chọn ngày & giờ → **Đặt lịch & thanh toán** → bấm *Thanh toán thành công* → lịch chuyển `CONFIRMED`.
+3. **Bệnh nhân** (3'): đăng ký bằng Gmail → nhập OTP nhận được trong hộp thư → chọn chuyên khoa *Tim mạch* → *Xem lịch* → chọn ngày & giờ → **Đặt lịch & thanh toán** → bấm *Thanh toán thành công* → lịch chuyển `CONFIRMED`.
 4. **Đặt trùng slot** (30") – đăng nhập tài khoản bệnh nhân thứ hai, đặt đúng slot đó → báo lỗi 409 (chống double-booking).
 5. **Hủy lịch** (30") – hủy lịch đã xác nhận → slot được nhả, giao dịch `REFUNDED`.
 6. **Bác sĩ/Admin** (1') – bác sĩ thấy lịch của mình và bấm *Hoàn thành*; admin tạo bác sĩ/lịch làm việc ở tab *Quản trị*.
@@ -132,12 +147,14 @@ Hệ thống luôn **xác minh chữ ký HMAC-SHA512** và **số tiền** của
 
 | Method | Endpoint | Quyền | Mô tả |
 |---|---|---|---|
-| POST | `/auth/register` | công khai | Đăng ký bệnh nhân |
+| POST | `/auth/register` | công khai | Đăng ký bệnh nhân (họ tên, Gmail, mật khẩu) → gửi OTP về email |
+| POST | `/auth/verify-email` | công khai | Nhập OTP 6 số → kích hoạt tài khoản + nhận JWT |
+| POST | `/auth/resend-otp` | công khai | Gửi lại mã OTP (cách nhau ≥ 60 giây) |
 | POST | `/auth/login` | công khai | Đăng nhập, nhận JWT |
 | GET/PUT | `/auth/me` | đăng nhập | Xem/sửa hồ sơ |
 | GET/POST | `/auth/users` | admin | Danh sách / tạo tài khoản (doctor, admin) |
 | GET | `/specialties` · `/doctors?specialty_id=&q=` · `/doctors/{id}` | công khai | Tra cứu chuyên khoa, bác sĩ |
-| POST | `/specialties` · `/doctors` · PUT `/doctors/{id}` | admin | Quản lý chuyên khoa, bác sĩ |
+| POST | `/specialties` · `/doctors` · PUT `/doctors/{id}` | admin | Quản lý chuyên khoa, bác sĩ. `POST /doctors` nhận thêm `email` + `password` → Doctor Service gọi Auth Service tạo tài khoản rồi gắn `user_id` |
 | GET | `/doctors/{id}/slots?day=YYYY-MM-DD&only_available=true` | công khai | Khung giờ của bác sĩ |
 | POST | `/doctors/{id}/slots` · `/slots/generate` · DELETE `/slots/{sid}` | admin / bác sĩ chủ | Quản lý lịch làm việc |
 | POST | `/appointments` | patient | Đặt lịch (giữ chỗ + tạo thanh toán) |
@@ -217,7 +234,7 @@ medicare/
 | Kiến trúc Microservices (1.5) | 4 service tách trách nhiệm + gateway; DB riêng; giao tiếp REST; sơ đồ kiến trúc |
 | Chức năng & nghiệp vụ (1.5) | Tìm bác sĩ, xem slot, đặt/hủy/hoàn thành lịch, thanh toán, hoàn tiền, hết hạn, phân vai trò |
 | Giao tiếp & tích hợp (1.0) | REST giữa service, retry/timeout, bù trừ; tích hợp VNPay (return + IPN); mã lỗi chuẩn |
-| Dữ liệu & bảo mật (1.0) | DB per service, tham chiếu mềm; JWT + RBAC; bcrypt; khóa nội bộ `/internal`; HMAC VNPay; rate limit login |
+| Dữ liệu & bảo mật (1.0) | DB per service, tham chiếu mềm; JWT + RBAC; bcrypt; xác minh email bằng OTP (HMAC, hết hạn, giới hạn số lần thử); khóa nội bộ `/internal`; HMAC VNPay; rate limit login |
 | Đóng gói & triển khai (1.0) | Docker + Compose, healthcheck, `depends_on`; ngrok truy cập Internet |
 | Giám sát (1.0) | Prometheus + Grafana dashboard có chỉ số kỹ thuật & nghiệp vụ |
 | Kiểm thử & chất lượng mã (0.5) | pytest cho 4 service + e2e; cấu trúc module rõ ràng (config/models/schemas/security/main) |
@@ -244,5 +261,6 @@ medicare/
 | Đổi `POSTGRES_PASSWORD` rồi không kết nối được | Volume cũ giữ mật khẩu cũ: `docker compose down -v` rồi chạy lại |
 | Thanh toán VNPay báo sai chữ ký | Kiểm tra `VNPAY_TMN_CODE`/`VNPAY_HASH_SECRET`, đảm bảo không có khoảng trắng thừa |
 | VNPay không quay về hệ thống | `PUBLIC_BASE_URL` phải đúng URL ngrok hiện tại (ngrok miễn phí đổi URL mỗi lần chạy) |
+| Không nhận được mail OTP | Kiểm tra mục Spam; `docker compose logs auth-service` xem lỗi SMTP (sai App Password / chưa bật 2FA); chưa cấu hình SMTP thì mã nằm trong log (`grep OTP`) |
 | Hết slot trống khi demo | Đăng nhập admin → tab *Quản trị* → *Tạo lịch làm việc*, hoặc `docker compose down -v` để seed lại |
 | Dashboard Grafana trống | Chạy `python tests/e2e_test.py` để sinh lưu lượng; kiểm tra Prometheus → Targets đều UP |

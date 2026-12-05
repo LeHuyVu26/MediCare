@@ -2,7 +2,7 @@
 import logging
 import time
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
@@ -40,3 +40,13 @@ def init_db(retries: int = 30, delay: float = 2.0) -> None:
                 raise
             logger.warning("CSDL chưa sẵn sàng, thử lại (%s/%s)...", attempt, retries)
             time.sleep(delay)
+
+
+def ensure_schema() -> None:
+    """Migration nhẹ: DB tạo từ phiên bản cũ chưa có cột users.is_verified -> thêm cột,
+    coi các tài khoản đã có là đã xác minh (không khóa người dùng cũ)."""
+    columns = {c["name"] for c in inspect(engine).get_columns("users")}
+    if "is_verified" not in columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE users ADD COLUMN is_verified BOOLEAN NOT NULL DEFAULT TRUE"))
+        logger.info("Đã thêm cột users.is_verified (tài khoản cũ được coi là đã xác minh)")

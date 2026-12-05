@@ -16,6 +16,7 @@ Các sơ đồ dùng cú pháp **Mermaid** (GitHub, VS Code với extension "Mar
 ```mermaid
 flowchart LR
     P([Bệnh nhân]) --- UC1(Đăng ký / Đăng nhập)
+    UC1 -. include .-> UC14(Xác minh email bằng OTP)
     P --- UC2(Tìm bác sĩ theo chuyên khoa, tên)
     P --- UC3(Xem lịch trống của bác sĩ)
     P --- UC4(Đặt lịch khám)
@@ -95,10 +96,32 @@ flowchart TB
 | Doctor/Payment tạm thời không phản hồi khi hủy/hết hạn | Lịch đánh dấu `needs_cleanup`, worker thử lại mỗi 30s |
 | Appointment Service chết khi nhận kết quả thanh toán | Payment đánh dấu `notified=false`, worker gửi lại |
 | IPN/return gửi trùng | Xử lý idempotent (chỉ xử lý khi `PENDING`) |
+| Gửi mail OTP lỗi (SMTP down) | Tài khoản vẫn được tạo ở trạng thái chưa xác minh, trả `503`; bệnh nhân bấm *Gửi lại mã* (không bị cooldown) |
+| Nhập sai OTP nhiều lần | Tối đa 5 lần/mã rồi khóa mã (`429`), phải gửi lại để lấy mã mới; gateway giới hạn tốc độ riêng cho 3 endpoint này |
 | Chữ ký VNPay sai / số tiền không khớp | Từ chối, không đổi trạng thái |
 | Service phụ thuộc timeout / mất kết nối | `504` / `503` kèm thông báo rõ ràng; retry ngắn khi chưa kết nối được |
 
 ## 3. Luồng đặt lịch & thanh toán
+
+### 3.0 Đăng ký & xác minh email (OTP)
+```mermaid
+sequenceDiagram
+    actor BN as Bệnh nhân
+    participant GW as Gateway
+    participant AU as Auth Service
+    participant SM as Gmail SMTP
+    BN->>GW: POST /api/auth/register {họ tên, Gmail, mật khẩu}
+    GW->>AU: (giới hạn tốc độ) kiểm tra @gmail.com + định dạng
+    AU->>AU: tạo user (is_verified=false) + sinh OTP, lưu HMAC
+    AU->>SM: gửi email chứa mã 6 số
+    AU-->>BN: 201 {email, otp_expires_in, resend_after}
+    BN->>GW: POST /api/auth/verify-email {email, code}
+    GW->>AU: kiểm tra hạn dùng, số lần thử, so khớp HMAC
+    AU->>AU: is_verified=true, xóa OTP
+    AU-->>BN: 200 {access_token, user}
+```
+Chưa xác minh → `POST /auth/login` trả `403 EMAIL_NOT_VERIFIED` (sau khi đã đúng mật khẩu).
+
 
 ```mermaid
 sequenceDiagram
@@ -149,10 +172,19 @@ erDiagram
         string email UK
         string password_hash
         string full_name
-        string phone
         string role "patient|doctor|admin"
         bool is_active
+        bool is_verified "false cho tới khi nhập đúng OTP"
         datetime created_at
+    }
+    USERS ||--o| EMAIL_OTPS : "mã OTP đang chờ"
+    EMAIL_OTPS {
+        int id PK
+        int user_id FK "UNIQUE - tối đa 1 mã/tài khoản"
+        string code_hash "HMAC-SHA256, không lưu mã rõ"
+        datetime expires_at
+        datetime sent_at
+        int attempts
     }
 ```
 
@@ -230,7 +262,7 @@ erDiagram
 ## 5. Phân quyền (RBAC)
 | Endpoint | patient | doctor | admin | công khai |
 |---|:-:|:-:|:-:|:-:|
-| `POST /auth/register`, `POST /auth/login` | | | | ✅ |
+| `POST /auth/register`, `/auth/verify-email`, `/auth/resend-otp`, `POST /auth/login` | | | | ✅ |
 | `GET /doctors`, `/specialties`, `/doctors/{id}/slots` | | | | ✅ |
 | `POST /specialties`, `POST/PUT /doctors` | | | ✅ | |
 | `POST /doctors/{id}/slots*`, `DELETE …/slots/{id}` | | ✅ (của mình) | ✅ | |

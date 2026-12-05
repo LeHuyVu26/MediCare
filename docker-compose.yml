@@ -2,8 +2,8 @@ name: medicare
 
 x-service-env: &service-env
   TZ: Asia/Ho_Chi_Minh
-  JWT_SECRET: ${JWT_SECRET:-medicare-jwt-secret-please-change-0123456789}
-  INTERNAL_API_KEY: ${INTERNAL_API_KEY:-medicare-internal-key-please-change}
+  JWT_SECRET: ${JWT_SECRET:-medicare-jwt-secret}
+  INTERNAL_API_KEY: ${INTERNAL_API_KEY:-medicare-internal-key}
 
 x-postgres: &postgres
   image: postgres:16-alpine
@@ -50,6 +50,15 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@medicare.vn}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@123}
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+      EMAIL_MODE: ${EMAIL_MODE:-}            # smtp | console (để trống = tự chọn theo SMTP_USER/SMTP_PASSWORD)
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      OTP_EXPIRE_MINUTES: ${OTP_EXPIRE_MINUTES:-10}
+      OTP_MAX_ATTEMPTS: ${OTP_MAX_ATTEMPTS:-5}
+      OTP_RESEND_SECONDS: ${OTP_RESEND_SECONDS:-60}
     depends_on:
       auth-db: { condition: service_healthy }
     healthcheck: *service-healthcheck

@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from datetime import date, datetime, time, timedelta
 
 from fastapi import Depends, FastAPI, HTTPException
-from prometheus_fastapi_instrumentator import Instrumentator  # type: ignore
+from prometheus_fastapi_instrumentator import Instrumentator
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session

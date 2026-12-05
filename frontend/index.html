@@ -30,6 +30,8 @@
   .toast.ok{background:#166534}.toast.err{background:#b91c1c}
   .banner{padding:12px 16px;border-radius:10px;margin-bottom:14px;font-weight:600}
   .banner.ok{background:#dcfce7;color:#166534}.banner.err{background:#fee2e2;color:#991b1b}
+  .banner{display:flex;align-items:center;gap:12px}.banner span{flex:1}
+  .banner button{background:none;border:0;font-size:20px;line-height:1;cursor:pointer;color:inherit;opacity:.7}.banner button:hover{opacity:1}
   table{width:100%;border-collapse:collapse;font-size:14px} td,th{padding:8px;border-bottom:1px solid var(--line);text-align:left}
   .hidden{display:none} .days{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
   .tabs{display:flex;gap:8px;margin-bottom:12px}
@@ -49,7 +51,7 @@
 <script>
 const API = '/api';
 const state = { token: localStorage.getItem('token'), user: JSON.parse(localStorage.getItem('user') || 'null'),
-                tab: 'doctors', specialties: [], doctors: [], selected: null, day: null, slots: [], slot: null };
+                tab: 'doctors', pendingEmail: null, resendAt: 0, specialties: [], doctors: [], selected: null, day: null, slots: [], slot: null };
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -68,17 +70,20 @@ async function api(path, opts = {}) {
   let data = null; try { data = await res.json(); } catch (_) {}
   if (!res.ok) {
     if (res.status === 401 && state.token) { logout(); }
-    let msg = data?.detail ?? `Lỗi ${res.status}`;
-    if (Array.isArray(msg)) msg = msg.map(e => e.msg).join('; ');
-    throw new Error(msg);
+    let msg = data?.detail ?? `Lỗi ${res.status}`, code = null;
+    if (msg && typeof msg === 'object' && !Array.isArray(msg)) { code = msg.code ?? null; msg = msg.message ?? `Lỗi ${res.status}`; }
+    if (Array.isArray(msg)) msg = msg.map(e => String(e.msg).replace(/^Value error, /, '')).join('; ');
+    const err = new Error(msg); err.code = code; err.status = res.status; throw err;
   }
   return data;
 }
 function saveSession(token, user) {
+  clearBanner();
   state.token = token; state.user = user;
   localStorage.setItem('token', token); localStorage.setItem('user', JSON.stringify(user));
 }
 function logout() {
+  clearBanner();
   state.token = null; state.user = null; localStorage.removeItem('token'); localStorage.removeItem('user'); render();
 }
 
@@ -89,9 +94,17 @@ function renderHeader() {
   const tabs = [['doctors', 'Tìm bác sĩ'], ['appointments', 'Lịch hẹn'], ['payments', 'Thanh toán']];
   if (state.user.role === 'admin') tabs.push(['admin', 'Quản trị']);
   nav.innerHTML = tabs.map(([k, l]) => `<button class="${state.tab === k ? 'active' : ''}" data-tab="${k}">${l}</button>`).join('');
-  nav.querySelectorAll('button').forEach(b => b.onclick = () => { state.tab = b.dataset.tab; render(); });
+  nav.querySelectorAll('button').forEach(b => b.onclick = () => { clearBanner(); state.tab = b.dataset.tab; render(); });
   box.innerHTML = `<span>${esc(state.user.full_name)} <span class="badge">${esc(state.user.role)}</span></span> <button class="btn sec" id="lo">Đăng xuất</button>`;
   $('#lo').onclick = logout;
+}
+let bannerTimer = null;
+function clearBanner() { clearTimeout(bannerTimer); $('#banner').innerHTML = ''; }
+function showBanner(cls, text) {
+  clearBanner();
+  $('#banner').innerHTML = `<div class="banner ${cls}"><span>${text}</span><button type="button" id="bx" title="Đóng" aria-label="Đóng">×</button></div>`;
+  $('#bx').onclick = clearBanner;
+  bannerTimer = setTimeout(clearBanner, 10000);   // tự tắt sau 10 giây
 }
 function showPaymentBanner() {
   const p = new URLSearchParams(location.search); const r = p.get('payment');
@@ -99,12 +112,12 @@ function showPaymentBanner() {
   const map = { success: ['ok', '✅ Thanh toán thành công! Lịch hẹn đã được xác nhận.'], failed: ['err', '❌ Thanh toán không thành công. Bạn có thể thử lại trong mục Lịch hẹn.'],
                 refunded: ['err', '↩️ Lịch hẹn đã hết hạn/bị hủy nên giao dịch được hoàn tiền.'], invalid: ['err', '⚠️ Dữ liệu thanh toán không hợp lệ.'] };
   const [cls, text] = map[r] || ['err', 'Kết quả không xác định'];
-  $('#banner').innerHTML = `<div class="banner ${cls}">${text}</div>`;
+  showBanner(cls, text);
   history.replaceState({}, '', '/'); if (r === 'success') state.tab = 'appointments';
 }
 function render() {
   renderHeader();
-  if (!state.user) return renderAuth();
+  if (!state.user) return state.pendingEmail ? renderVerify() : renderAuth();
   ({ doctors: renderDoctors, appointments: renderAppointments, payments: renderPayments, admin: renderAdmin })[state.tab]();
 }
 
@@ -113,18 +126,76 @@ function renderAuth(mode = 'login') {
   $('#view').innerHTML = `<div class="card" style="max-width:420px;margin:30px auto">
     <div class="tabs"><button class="btn ${mode==='login'?'':'sec'}" id="tl">Đăng nhập</button><button class="btn ${mode==='register'?'':'sec'}" id="tr">Đăng ký</button></div>
     <form id="f">
-      ${mode==='register' ? '<input name="full_name" placeholder="Họ và tên" required><input name="phone" placeholder="Số điện thoại">' : ''}
-      <input name="email" type="email" placeholder="Email" required>
-      <input name="password" type="password" placeholder="Mật khẩu (≥ 6 ký tự)" required minlength="6">
+      ${mode==='register' ? '<input name="full_name" placeholder="Họ và tên" required minlength="2" maxlength="120" autocomplete="name">' : ''}
+      <input name="email" type="email" placeholder="${mode==='register' ? 'Email (phải là @gmail.com)' : 'Email'}" required autocomplete="email"
+        ${mode==='register' ? 'pattern="[A-Za-z0-9]+(\\.[A-Za-z0-9]+)*@[Gg][Mm][Aa][Ii][Ll]\\.[Cc][Oo][Mm]" title="Nhập địa chỉ Gmail hợp lệ, ví dụ: ten.ban@gmail.com"' : ''}>
+      <input name="password" type="password" placeholder="Mật khẩu (≥ 6 ký tự)" required minlength="6" maxlength="72" autocomplete="${mode==='register' ? 'new-password' : 'current-password'}">
       <button class="btn" style="width:100%">${mode==='login' ? 'Đăng nhập' : 'Tạo tài khoản'}</button>
     </form>
-    <p class="muted">Tài khoản demo: <b>patient@medicare.vn</b> / Patient@123<br><b>doctor@medicare.vn</b> / Doctor@123 · <b>admin@medicare.vn</b> / Admin@123</p></div>`;
+    <p class="muted">Tài khoản demo:<br> <b>patient@gmail.com</b> / patient123<br> <b>doctor@gmail.com</b> / doctor123<br> <b>admin@gmail.com</b> / admin123</p></div>`;
   $('#tl').onclick = () => renderAuth('login'); $('#tr').onclick = () => renderAuth('register');
   $('#f').onsubmit = async (e) => {
     e.preventDefault(); const body = Object.fromEntries(new FormData(e.target));
     try {
-      if (mode === 'register') { await api('/auth/register', { method: 'POST', body }); toast('Đăng ký thành công, hãy đăng nhập'); return renderAuth('login'); }
+      if (mode === 'register') {
+        const r = await api('/auth/register', { method: 'POST', body });
+        state.pendingEmail = r.email; state.resendAt = Date.now() + r.resend_after * 1000;
+        toast('Đã gửi mã xác minh tới ' + r.email); return renderVerify();
+      }
       const r = await api('/auth/login', { method: 'POST', body }); saveSession(r.access_token, r.user); state.tab = 'doctors'; render();
+    } catch (err) {
+      if (mode === 'register' && err.status === 503) {   // tài khoản đã tạo nhưng gửi mail lỗi -> cho gửi lại mã
+        state.pendingEmail = String(body.email).trim().toLowerCase(); state.resendAt = 0; toast(err.message, false); return renderVerify();
+      }
+      if (err.code === 'EMAIL_NOT_VERIFIED') {          // đăng nhập khi chưa xác minh -> chuyển sang nhập OTP
+        state.pendingEmail = String(body.email).trim().toLowerCase(); toast(err.message, false);
+        try {
+          const r = await api('/auth/resend-otp', { method: 'POST', body: { email: state.pendingEmail } });
+          state.resendAt = Date.now() + (r.resend_after || 60) * 1000;
+        } catch (_) { state.resendAt = 0; }
+        return renderVerify();
+      }
+      toast(err.message, false);
+    }
+  };
+}
+
+// ---------------------------------------------------------------- xác minh email (OTP)
+let otpTimer = null;
+function renderVerify() {
+  clearInterval(otpTimer);
+  const email = state.pendingEmail;
+  $('#view').innerHTML = `<div class="card" style="max-width:420px;margin:30px auto">
+    <h2>Xác minh email</h2>
+    <p class="muted">Mã gồm 6 số đã được gửi tới <b>${esc(email)}</b>. Hãy kiểm tra hộp thư đến (và cả mục Spam).</p>
+    <form id="fv">
+      <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\\d{6}" placeholder="______" required autofocus
+        style="letter-spacing:10px;font-size:24px;text-align:center">
+      <button class="btn" style="width:100%">Xác minh</button>
+    </form>
+    <div class="row" style="margin-top:14px">
+      <button class="btn sec" id="rs" type="button">Gửi lại mã</button><span class="muted" id="cd"></span>
+      <div style="flex:1"></div><button class="btn sec" id="bk" type="button">Quay lại</button>
+    </div></div>`;
+  const tick = () => {
+    const left = Math.ceil((state.resendAt - Date.now()) / 1000);
+    $('#rs').disabled = left > 0; $('#cd').textContent = left > 0 ? `(${left}s)` : '';
+    if (left <= 0) clearInterval(otpTimer);
+  };
+  tick(); otpTimer = setInterval(tick, 500);
+  $('#bk').onclick = () => { clearInterval(otpTimer); state.pendingEmail = null; renderAuth('login'); };
+  $('#rs').onclick = async () => {
+    try {
+      const r = await api('/auth/resend-otp', { method: 'POST', body: { email } });
+      state.resendAt = Date.now() + (r.resend_after || 60) * 1000; toast('Đã gửi lại mã xác minh'); tick(); otpTimer = setInterval(tick, 500);
+    } catch (err) { toast(err.message, false); }
+  };
+  $('#fv').onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const r = await api('/auth/verify-email', { method: 'POST', body: { email, code: new FormData(e.target).get('code').trim() } });
+      clearInterval(otpTimer); state.pendingEmail = null; saveSession(r.access_token, r.user); state.tab = 'doctors';
+      toast('Xác minh thành công, chào mừng bạn!'); render();
     } catch (err) { toast(err.message, false); }
   };
 }
