@@ -9,31 +9,119 @@
 | Bác sĩ (doctor) | Quản lý lịch làm việc của mình, xem lịch khám, đánh dấu hoàn thành, xem lịch sử thanh toán của lịch khám của mình |
 | Quản trị viên (admin) | Quản lý chuyên khoa, bác sĩ, tài khoản, xem toàn bộ lịch hẹn & giao dịch |
 | Cổng thanh toán (VNPay / mock) | Hệ thống bên ngoài, trả kết quả thanh toán |
+| Gmail SMTP | Hệ thống bên ngoài, gửi email chứa mã OTP xác minh |
+| Hệ thống nội bộ (Doctor, Appointment, Payment Service, worker nền) | Actor hệ thống: gọi `/internal/*` giữa các service, tự động hết hạn lịch, gửi lại kết quả |
 
 ### 1.2 Use Case
+
+#### 1.2.1 Tổng quát toàn hệ thống
+
 ```mermaid
 flowchart LR
-    P([Bệnh nhân]) --- UC1(Đăng ký / Đăng nhập)
+    P([Bệnh nhân]) --- UC1(Đăng ký)
     UC1 -. include .-> UC14(Xác minh email bằng OTP)
+    UC14 --- M([Gmail SMTP])
+    P --- UC0(Đăng nhập)
+    D([Bác sĩ]) --- UC0
+    A([Quản trị viên]) --- UC0
+    P --- UC18(Xem / sửa hồ sơ cá nhân)
+    D --- UC18
+    A --- UC18
     P --- UC2(Tìm bác sĩ theo chuyên khoa, tên)
     P --- UC3(Xem lịch trống của bác sĩ)
     P --- UC4(Đặt lịch khám)
-    P --- UC5(Thanh toán trực tuyến)
-    P --- UC6(Xem / Hủy lịch hẹn)
-    P --- UC7(Xem lịch sử thanh toán)
-    D([Bác sĩ]) --- UC1
-    D --- UC8(Quản lý lịch làm việc)
-    D --- UC9(Xem lịch khám của mình)
-    D --- UC10(Đánh dấu hoàn thành)
-    D --- UC15(Xem lịch sử thanh toán của lịch khám của mình)
-    A([Quản trị viên]) --- UC1
-    A --- UC11(Quản lý chuyên khoa & bác sĩ)
-    A --- UC12(Thêm bác sĩ + tạo tài khoản đăng nhập)
-    A --- UC8
-    A --- UC13(Xem tất cả lịch hẹn & giao dịch)
-    UC5 --- G([Cổng thanh toán VNPay])
     UC4 -. include .-> UC3
-    UC4 -. include .-> UC5
+    UC4 -. include .-> UC5(Thanh toán trực tuyến)
+    UC5 --- G([Cổng thanh toán VNPay])
+    P --- UC6(Xem lịch hẹn của mình)
+    D --- UC9(Xem lịch khám của mình)
+    A --- UC13(Xem tất cả lịch hẹn và giao dịch)
+    P --- UC19(Hủy lịch hẹn)
+    D --- UC19
+    A --- UC19
+    UC17(Hoàn tiền nếu đã thanh toán) -. extend .-> UC19
+    D --- UC10(Đánh dấu hoàn thành)
+    A --- UC10
+    P --- UC7(Xem lịch sử thanh toán của mình)
+    D --- UC15(Xem lịch sử thanh toán của lịch khám của mình)
+    D --- UC8(Quản lý lịch làm việc)
+    A --- UC8
+    A --- UC11(Quản lý chuyên khoa và bác sĩ)
+    UC11 -. include .-> UC12(Tạo tài khoản đăng nhập cho bác sĩ)
+    A --- UC16(Quản lý tài khoản)
+```
+
+#### 1.2.2 Auth Service
+
+```mermaid
+flowchart LR
+    P([Bệnh nhân]) --- A1(Đăng ký bằng Gmail)
+    A1 -. include .-> A2(Xác minh email bằng OTP)
+    A2 --- M([Gmail SMTP])
+    P --- A3(Gửi lại mã OTP)
+    P --- A4(Đăng nhập)
+    D([Bác sĩ]) --- A4
+    AD([Quản trị viên]) --- A4
+    P --- A5(Xem / sửa hồ sơ cá nhân)
+    D --- A5
+    AD --- A5
+    AD --- A6(Xem danh sách tài khoản)
+    AD --- A7(Tạo tài khoản bác sĩ / admin)
+    DS([Doctor Service]) --- A8(Tạo / xóa tài khoản bác sĩ nội bộ)
+```
+
+#### 1.2.3 Doctor Service
+
+```mermaid
+flowchart LR
+    P([Bệnh nhân / khách]) --- B1(Tìm bác sĩ theo chuyên khoa, tên)
+    P --- B2(Xem lịch trống của bác sĩ)
+    D([Bác sĩ]) --- B3(Tạo / sinh hàng loạt / xóa slot của mình)
+    AD([Quản trị viên]) --- B3
+    AD --- B4(Quản lý chuyên khoa)
+    AD --- B5(Thêm / sửa bác sĩ)
+    B5 -. include .-> B6(Tạo tài khoản đăng nhập)
+    B6 --- AU([Auth Service])
+    AP([Appointment Service]) --- B7(Giữ / nhả slot)
+```
+
+#### 1.2.4 Appointment Service
+
+```mermaid
+flowchart LR
+    P([Bệnh nhân]) --- C1(Đặt lịch khám)
+    C1 -. include .-> C2(Giữ slot)
+    C2 --- DO([Doctor Service])
+    C1 -. include .-> C3(Tạo giao dịch thanh toán)
+    C3 --- PA([Payment Service])
+    P --- C4(Thanh toán lại lịch đang chờ)
+    P --- C5(Xem lịch hẹn của mình)
+    D([Bác sĩ]) --- C6(Xem lịch khám của mình)
+    AD([Quản trị viên]) --- C7(Xem tất cả lịch hẹn)
+    P --- C8(Hủy lịch)
+    D --- C8
+    AD --- C8
+    C8 -. include .-> C12(Nhả slot và hoàn tiền)
+    D --- C9(Đánh dấu hoàn thành)
+    AD --- C9
+    PA --- C10(Báo kết quả thanh toán)
+    W([Worker nền]) --- C11(Tự động hết hạn sau 15 phút)
+```
+
+#### 1.2.5 Payment Service
+
+```mermaid
+flowchart LR
+    P([Bệnh nhân]) --- E1(Thanh toán lịch hẹn)
+    E1 --- G([Cổng VNPay / mock])
+    G --- E2(Gửi kết quả return / IPN)
+    E7(Hoàn tiền) -. extend .-> E2
+    P --- E3(Xem lịch sử thanh toán của mình)
+    D([Bác sĩ]) --- E4(Xem thanh toán của lịch khám của mình)
+    E4 -. include .-> E8(Hỏi Appointment danh sách lịch của bác sĩ)
+    AD([Quản trị viên]) --- E5(Xem tất cả giao dịch)
+    AP([Appointment Service]) --- E6(Tạo / hủy giao dịch)
+    E7 -. extend .-> E6
 ```
 
 ### 1.3 Quy tắc nghiệp vụ chính
@@ -65,6 +153,9 @@ flowchart TB
       AP -- "REST: giữ/nhả slot" --> DO
       AP -- "REST: tạo/hủy giao dịch" --> PA
       PA -- "REST: báo kết quả" --> AP
+      PA -- "REST: hỏi lịch của bác sĩ" --> AP
+      DO -- "REST: tạo/xóa tài khoản bác sĩ" --> AU
+      AU -- "SMTP: gửi OTP" --> SM[Gmail SMTP]
       PR[Prometheus] -. scrape /metrics .-> AU & DO & AP & PA
       GR[Grafana :3000] --> PR
     end
@@ -74,8 +165,8 @@ flowchart TB
 ### 2.1 Trách nhiệm từng service
 | Service | Sở hữu dữ liệu | Trách nhiệm | Gọi tới |
 |---|---|---|---|
-| **Auth** | `users` | Đăng ký, đăng nhập, cấp JWT (HS256), phân quyền, quản lý tài khoản | – |
-| **Doctor** | `specialties`, `doctors`, `time_slots` | Hồ sơ bác sĩ, lịch làm việc, giữ/nhả slot nguyên tử | – |
+| **Auth** | `users`, `email_otps` | Đăng ký, xác minh OTP, đăng nhập, cấp JWT (HS256), phân quyền, quản lý tài khoản | Gmail SMTP |
+| **Doctor** | `specialties`, `doctors`, `time_slots` | Hồ sơ bác sĩ, lịch làm việc, giữ/nhả slot nguyên tử, tạo tài khoản đăng nhập cho bác sĩ | Auth |
 | **Appointment** | `appointments` | Điều phối quy trình đặt lịch, trạng thái lịch, hết hạn thanh toán, hủy/hoàn thành | Doctor, Payment |
 | **Payment** | `payments` | Tạo giao dịch, tích hợp VNPay/mock, xác minh chữ ký, đồng bộ kết quả, hoàn tiền, lịch sử thanh toán của bác sĩ (hỏi Appointment Service danh sách lịch của bác sĩ rồi lọc) | Appointment, VNPay |
 | **Gateway** | – | Điểm vào duy nhất, định tuyến, giới hạn tốc độ, phục vụ giao diện web | tất cả |
@@ -101,9 +192,58 @@ flowchart TB
 | Chữ ký VNPay sai / số tiền không khớp | Từ chối, không đổi trạng thái |
 | Service phụ thuộc timeout / mất kết nối | `504` / `503` kèm thông báo rõ ràng; retry ngắn khi chưa kết nối được |
 
+### 2.4 Kiến trúc chi tiết từng service
+
+#### Auth Service
+```mermaid
+flowchart LR
+    GW[Gateway Nginx] -->|"/api/auth, giới hạn tốc độ"| AU[Auth Service]
+    DO[Doctor Service] -->|"/internal/users tạo, xóa"| AU
+    AU --- DB[(auth_db)]
+    AU -->|gửi OTP| SM[Gmail SMTP]
+    PR[Prometheus] -. "/metrics" .-> AU
+```
+
+#### Doctor Service
+```mermaid
+flowchart LR
+    GW[Gateway Nginx] -->|"/api/specialties, /api/doctors"| DO[Doctor Service]
+    AP[Appointment Service] -->|"reserve, release slot"| DO
+    DO -->|"tạo, xóa tài khoản bác sĩ"| AU[Auth Service]
+    DO --- DB[(doctor_db)]
+    PR[Prometheus] -. "/metrics" .-> DO
+```
+
+#### Appointment Service
+```mermaid
+flowchart LR
+    GW[Gateway Nginx] -->|"/api/appointments"| AP[Appointment Service]
+    AP -->|"reserve, release slot"| DO[Doctor Service]
+    AP -->|"tạo, hủy giao dịch"| PA[Payment Service]
+    PA -->|"báo kết quả thanh toán"| AP
+    PA -->|"hỏi lịch của bác sĩ"| AP
+    AP --- DB[(appointment_db)]
+    W[Worker nền 30 giây] -->|"hết hạn lịch, dọn needs_cleanup"| AP
+    PR[Prometheus] -. "/metrics" .-> AP
+```
+
+#### Payment Service
+```mermaid
+flowchart LR
+    GW[Gateway Nginx] -->|"/api/payments"| PA[Payment Service]
+    AP[Appointment Service] -->|"tạo, hủy giao dịch"| PA
+    PA -->|"báo kết quả thanh toán"| AP
+    PA -->|"hỏi lịch của bác sĩ"| AP
+    PA <-->|"redirect, return, IPN"| VNP[VNPay Sandbox]
+    PA --- DB[(payment_db)]
+    W[Worker nền 30 giây] -->|"gửi lại kết quả chưa báo, hoàn tiền"| PA
+    PR[Prometheus] -. "/metrics" .-> PA
+```
+
 ## 3. Luồng đặt lịch & thanh toán
 
-### 3.00 Admin thêm bác sĩ (Doctor → Auth, saga bù trừ)
+### 3.1 Admin thêm bác sĩ (Doctor → Auth, saga bù trừ)
+
 ```mermaid
 sequenceDiagram
     actor AD as Admin
@@ -122,7 +262,8 @@ sequenceDiagram
 ```
 Email trùng → Auth trả 409 và **không** tạo hồ sơ. Admin không cần tạo tài khoản riêng rồi nhập tay `user_id`.
 
-### 3.0 Đăng ký & xác minh email (OTP)
+### 3.2 Đăng ký & xác minh email (OTP)
+
 ```mermaid
 sequenceDiagram
     actor BN as Bệnh nhân
@@ -155,28 +296,88 @@ sequenceDiagram
     GW->>AP: (JWT)
     AP->>DO: POST /internal/slots/{id}/reserve
     DO-->>AP: slot + bác sĩ + phí (hoặc 409)
-    AP->>AP: tạo lịch PENDING_PAYMENT
-    AP->>PA: POST /internal/payments
-    PA-->>AP: payment_url
-    AP-->>BN: 201 {appointment, payment_url}
-    BN->>VN: mở payment_url, thanh toán
-    VN-->>BN: redirect /api/payments/vnpay/return
-    BN->>PA: return (xác minh chữ ký)
-    PA->>AP: POST /internal/appointments/{id}/payment-result
-    AP->>AP: PENDING_PAYMENT → CONFIRMED
-    PA-->>BN: redirect /?payment=success
-    VN->>PA: IPN (server-to-server, song song)
+    alt phí khám lớn hơn 0
+        AP->>AP: tạo lịch PENDING_PAYMENT
+        AP->>PA: POST /internal/payments
+        PA-->>AP: payment_url
+        AP-->>BN: 201 {appointment, payment_url}
+        BN->>VN: mở payment_url, thanh toán
+        VN-->>BN: redirect /api/payments/vnpay/return
+        BN->>PA: return (xác minh chữ ký)
+        PA->>AP: POST /internal/appointments/{id}/payment-result
+        AP->>AP: PENDING_PAYMENT → CONFIRMED
+        PA-->>BN: redirect /?payment=success
+        VN->>PA: IPN (server-to-server, song song)
+    else phí khám bằng 0
+        AP->>AP: tạo lịch CONFIRMED ngay, không qua thanh toán
+        AP-->>BN: 201 {appointment}
+    end
+```
+
+### 3.3 Hủy lịch & hoàn tiền
+
+```mermaid
+sequenceDiagram
+    actor U as Bệnh nhân / Bác sĩ / Admin
+    participant GW as Gateway
+    participant AP as Appointment
+    participant DO as Doctor
+    participant PA as Payment
+    U->>GW: POST /api/appointments/{id}/cancel
+    GW->>AP: (JWT)
+    AP->>AP: kiểm tra quyền, trạng thái, bệnh nhân phải hủy trước giờ khám ≥ 2h
+    AP->>AP: CANCELLED + needs_cleanup
+    AP->>DO: POST /internal/slots/{id}/release
+    AP->>PA: POST /internal/payments/{id}/void
+    PA->>PA: PENDING/FAILED thành CANCELLED, SUCCESS thành REFUNDED
+    AP->>AP: needs_cleanup = false
+    AP-->>U: 200 {appointment}
+    Note over AP,PA: Doctor/Payment lỗi thì giữ needs_cleanup, worker thử lại mỗi 30s. Lịch hết hạn cũng dọn theo cách này
+```
+
+### 3.4 Bác sĩ xem lịch sử thanh toán của mình
+
+```mermaid
+sequenceDiagram
+    actor BS as Bác sĩ
+    participant GW as Gateway
+    participant PA as Payment
+    participant AP as Appointment
+    BS->>GW: GET /api/payments/doctor
+    GW->>PA: (JWT, role = doctor)
+    PA->>AP: GET /internal/appointments/by-doctor/{user_id}
+    alt Appointment phản hồi
+        AP-->>PA: [{id, patient_name}]
+        PA->>PA: chỉ lấy giao dịch có appointment_id thuộc danh sách
+        PA-->>BS: 200 [giao dịch của mình, không có txn_ref]
+    else Appointment lỗi hoặc quá chậm
+        PA-->>BS: 503 hoặc 504
+    end
 ```
 
 ### Vòng đời lịch hẹn
+
 ```mermaid
 stateDiagram-v2
     [*] --> PENDING_PAYMENT: đặt lịch
     PENDING_PAYMENT --> CONFIRMED: thanh toán thành công
     PENDING_PAYMENT --> EXPIRED: quá hạn thanh toán
-    PENDING_PAYMENT --> CANCELLED: bệnh nhân hủy
-    CONFIRMED --> CANCELLED: hủy (≥ 2h trước giờ khám) + hoàn tiền
-    CONFIRMED --> COMPLETED: bác sĩ hoàn thành
+    PENDING_PAYMENT --> CANCELLED: bệnh nhân, bác sĩ hoặc admin hủy
+    CONFIRMED --> CANCELLED: hủy + hoàn tiền, bệnh nhân phải hủy trước giờ khám ≥ 2h, bác sĩ và admin không giới hạn
+    CONFIRMED --> COMPLETED: bác sĩ hoặc admin hoàn thành
+```
+
+### Vòng đời thanh toán
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: tạo giao dịch
+    PENDING --> SUCCESS: cổng báo thành công
+    PENDING --> FAILED: cổng báo thất bại
+    FAILED --> PENDING: thanh toán lại, tạo txn_ref mới
+    PENDING --> CANCELLED: hủy lịch, vô hiệu link
+    FAILED --> CANCELLED: hủy lịch
+    SUCCESS --> REFUNDED: hủy lịch hoặc lịch đã hết hạn, hoàn tiền
 ```
 
 ## 4. Thiết kế cơ sở dữ liệu (ERD)
@@ -184,6 +385,7 @@ stateDiagram-v2
 > Đường nét đứt = tham chiếu mềm giữa các service (không có FK).
 
 ### 4.1 auth_db
+
 ```mermaid
 erDiagram
     USERS {
@@ -208,6 +410,7 @@ erDiagram
 ```
 
 ### 4.2 doctor_db
+
 ```mermaid
 erDiagram
     SPECIALTIES ||--o{ DOCTORS : "có"
@@ -233,6 +436,7 @@ erDiagram
 ```
 
 ### 4.3 appointment_db
+
 ```mermaid
 erDiagram
     APPOINTMENTS {
@@ -258,6 +462,7 @@ erDiagram
 ```
 
 ### 4.4 payment_db
+
 ```mermaid
 erDiagram
     PAYMENTS {
