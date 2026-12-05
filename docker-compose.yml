@@ -2,8 +2,8 @@ name: medicare
 
 x-service-env: &service-env
   TZ: Asia/Ho_Chi_Minh
-  JWT_SECRET: ${JWT_SECRET:-medicare-jwt-secret}
-  INTERNAL_API_KEY: ${INTERNAL_API_KEY:-medicare-internal-key}
+  JWT_SECRET: ${JWT_SECRET:?Hãy đặt JWT_SECRET trong .env}
+  INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Hãy đặt INTERNAL_API_KEY trong .env}
 
 x-postgres: &postgres
   image: postgres:16-alpine

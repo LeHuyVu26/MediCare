@@ -42,7 +42,7 @@ Chi tiết trách nhiệm, luồng nghiệp vụ, xử lý lỗi và ERD: xem [`
 ## 3. Chạy nhanh (3 bước)
 
 ```bash
-# 1. (tuỳ chọn) tạo file cấu hình – không có file này hệ thống vẫn chạy với giá trị mặc định
+# 1. Tạo file cấu hình
 cp .env.example .env
 
 # 2. Build & khởi chạy toàn bộ hệ thống
