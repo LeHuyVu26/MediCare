@@ -139,3 +139,11 @@ def test_expiry_worker_logic(client, fake):
         assert expire_overdue(db) >= 1
         db.refresh(row)
         assert row.status == Status.EXPIRED and row.needs_cleanup is True
+
+def test_internal_appointments_by_doctor(client, fake):
+    mine = book(client, slot=700, headers=token(700, "patient", "Bệnh nhân")).json()
+    r = client.get("/internal/appointments/by-doctor/2", headers=INTERNAL)
+    assert r.status_code == 200
+    assert any(a["id"] == mine["id"] and a["patient_name"] == "Bệnh nhân 700" for a in r.json())
+    assert client.get("/internal/appointments/by-doctor/999", headers=INTERNAL).json() == []
+    assert client.get("/internal/appointments/by-doctor/2").status_code == 403  # thiếu X-Internal-Key

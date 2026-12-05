@@ -5,6 +5,7 @@ import time
 from datetime import datetime
 
 import httpx
+from fastapi import HTTPException
 from prometheus_client import Counter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -50,6 +51,27 @@ def notify_appointment(db: Session, payment: Payment) -> bool:
     payment.notified = True
     db.commit()
     return True
+
+
+def doctor_appointments(doctor_user_id: int) -> dict[int, str]:
+    """Hỏi Appointment Service: bác sĩ này có những lịch hẹn nào -> {appointment_id: tên bệnh nhân}.
+
+    Payment DB chỉ lưu user_id của bệnh nhân (không có thông tin bác sĩ, vì mỗi service một DB),
+    nên quyền xem của bác sĩ được xác định dựa trên danh sách lịch hẹn do Appointment Service sở hữu.
+    """
+    try:
+        response = httpx.get(
+            f"{APPOINTMENT_SERVICE_URL}/internal/appointments/by-doctor/{doctor_user_id}",
+            headers={"X-Internal-Key": INTERNAL_API_KEY},
+            timeout=HTTP_TIMEOUT,
+        )
+    except httpx.TimeoutException:
+        raise HTTPException(status_code=504, detail="Dịch vụ lịch hẹn phản hồi quá chậm")
+    except httpx.HTTPError:
+        raise HTTPException(status_code=503, detail="Dịch vụ lịch hẹn hiện không khả dụng")
+    if response.status_code >= 400:
+        raise HTTPException(status_code=502, detail="Không lấy được danh sách lịch hẹn của bác sĩ")
+    return {int(item["id"]): item.get("patient_name") for item in response.json()}
 
 
 def apply_result(

@@ -47,8 +47,8 @@ services:
     environment:
       <<: *service-env
       DATABASE_URL: postgresql+psycopg2://medicare:${POSTGRES_PASSWORD:-medicare_pg_pass}@auth-db:5432/auth_db
-      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@medicare.vn}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@123}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@gmail.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
       EMAIL_MODE: ${EMAIL_MODE:-}            # smtp | console (để trống = tự chọn theo SMTP_USER/SMTP_PASSWORD)
       SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}

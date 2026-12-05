@@ -19,7 +19,7 @@ from .config import ENABLE_WORKER, PAYMENT_MODE, VNPAY_HASH_SECRET, VNPAY_TMN_CO
 from .database import get_db, init_db
 from .models import Payment, PaymentStatus
 from .security import CurrentUser, get_current_user, require_internal, require_roles
-from .service import PAYMENTS_TOTAL, apply_result, start_worker
+from .service import PAYMENTS_TOTAL, apply_result, doctor_appointments, start_worker
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s [payment] %(message)s")
 logger = logging.getLogger("payment")
@@ -120,6 +120,25 @@ def my_payments(user: CurrentUser = Depends(get_current_user), db: Session = Dep
     return db.scalars(
         select(Payment).where(Payment.user_id == user.id).order_by(Payment.created_at.desc())
     ).all()
+
+
+@app.get("/payments/doctor", response_model=list[schemas.DoctorPaymentOut], tags=["payments"])
+def doctor_payments(
+    status: str | None = None,
+    user: CurrentUser = Depends(require_roles("doctor")),
+    db: Session = Depends(get_db),
+):
+    """Bác sĩ chỉ xem giao dịch của các lịch khám của CHÍNH MÌNH (admin xem tất cả ở GET /payments)."""
+    patients = doctor_appointments(user.id)
+    if not patients:
+        return []
+    query = select(Payment).where(Payment.appointment_id.in_(patients.keys())).order_by(Payment.created_at.desc())
+    if status:
+        query = query.where(Payment.status == status.upper())
+    return [
+        schemas.DoctorPaymentOut.model_validate(p).model_copy(update={"patient_name": patients.get(p.appointment_id)})
+        for p in db.scalars(query).all()
+    ]
 
 
 @app.get("/payments", response_model=list[schemas.PaymentOut], tags=["admin"])

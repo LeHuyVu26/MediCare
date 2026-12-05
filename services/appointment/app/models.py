@@ -10,7 +10,7 @@ class Status:
     PENDING_PAYMENT = "PENDING_PAYMENT"  # đã giữ chỗ, chờ thanh toán
     CONFIRMED = "CONFIRMED"              # đã thanh toán, lịch được xác nhận
     COMPLETED = "COMPLETED"              # đã khám xong
-    CANCELLED = "CANCELLED"              # bệnh nhân/admin hủy
+    CANCELLED = "CANCELLED"              # bệnh nhân/bác sĩ/admin hủy
     EXPIRED = "EXPIRED"                  # quá hạn thanh toán
 
     ALL = (PENDING_PAYMENT, CONFIRMED, COMPLETED, CANCELLED, EXPIRED)

@@ -1,14 +1,12 @@
 # MediCare – Phân tích & Thiết kế hệ thống
 
-Các sơ đồ dùng cú pháp **Mermaid** (GitHub, VS Code với extension "Markdown Preview Mermaid Support", hoặc https://mermaid.live đều hiển thị được; có thể xuất PNG để chèn vào báo cáo).
-
 ## 1. Yêu cầu
 
 ### 1.1 Tác nhân (Actor)
 | Actor | Mô tả |
 |---|---|
 | Bệnh nhân (patient) | Đăng ký, tìm bác sĩ, đặt lịch, thanh toán, hủy lịch |
-| Bác sĩ (doctor) | Quản lý lịch làm việc của mình, xem lịch khám, đánh dấu hoàn thành |
+| Bác sĩ (doctor) | Quản lý lịch làm việc của mình, xem lịch khám, đánh dấu hoàn thành, xem lịch sử thanh toán của lịch khám của mình |
 | Quản trị viên (admin) | Quản lý chuyên khoa, bác sĩ, tài khoản, xem toàn bộ lịch hẹn & giao dịch |
 | Cổng thanh toán (VNPay / mock) | Hệ thống bên ngoài, trả kết quả thanh toán |
 
@@ -27,6 +25,7 @@ flowchart LR
     D --- UC8(Quản lý lịch làm việc)
     D --- UC9(Xem lịch khám của mình)
     D --- UC10(Đánh dấu hoàn thành)
+    D --- UC15(Xem lịch sử thanh toán của lịch khám của mình)
     A([Quản trị viên]) --- UC1
     A --- UC11(Quản lý chuyên khoa & bác sĩ)
     A --- UC12(Thêm bác sĩ + tạo tài khoản đăng nhập)
@@ -41,7 +40,7 @@ flowchart LR
 1. Một khung giờ (slot) chỉ được đặt bởi **một** bệnh nhân (giữ chỗ nguyên tử ở Doctor Service).
 2. Lịch mới ở trạng thái `PENDING_PAYMENT`, hết hạn sau `PAYMENT_TIMEOUT_MINUTES` (15') nếu chưa thanh toán → `EXPIRED`, slot được nhả.
 3. Thanh toán thành công → `CONFIRMED`. Thanh toán thất bại → vẫn giữ chỗ, được thanh toán lại trước khi hết hạn.
-4. Lịch đã xác nhận chỉ được hủy trước giờ khám ≥ `CANCEL_BEFORE_HOURS` (2 giờ); admin không bị giới hạn. Hủy lịch đã thanh toán → hoàn tiền (`REFUNDED`).
+4. Lịch đã xác nhận chỉ được hủy trước giờ khám ≥ `CANCEL_BEFORE_HOURS` (2 giờ); bác sĩ (lịch của mình) và admin không bị giới hạn. Hủy lịch đã thanh toán → hoàn tiền (`REFUNDED`).
 5. Mỗi bệnh nhân tối đa 3 lịch đang chờ thanh toán (chống giữ chỗ ảo).
 6. Tiền về sau khi lịch đã hết hạn/bị hủy → Payment Service tự động hoàn tiền.
 7. Phí khám = 0 → xác nhận ngay, không qua thanh toán.
@@ -78,7 +77,7 @@ flowchart TB
 | **Auth** | `users` | Đăng ký, đăng nhập, cấp JWT (HS256), phân quyền, quản lý tài khoản | – |
 | **Doctor** | `specialties`, `doctors`, `time_slots` | Hồ sơ bác sĩ, lịch làm việc, giữ/nhả slot nguyên tử | – |
 | **Appointment** | `appointments` | Điều phối quy trình đặt lịch, trạng thái lịch, hết hạn thanh toán, hủy/hoàn thành | Doctor, Payment |
-| **Payment** | `payments` | Tạo giao dịch, tích hợp VNPay/mock, xác minh chữ ký, đồng bộ kết quả, hoàn tiền | Appointment, VNPay |
+| **Payment** | `payments` | Tạo giao dịch, tích hợp VNPay/mock, xác minh chữ ký, đồng bộ kết quả, hoàn tiền, lịch sử thanh toán của bác sĩ (hỏi Appointment Service danh sách lịch của bác sĩ rồi lọc) | Appointment, VNPay |
 | **Gateway** | – | Điểm vào duy nhất, định tuyến, giới hạn tốc độ, phục vụ giao diện web | tất cả |
 
 ### 2.2 Nguyên tắc thiết kế
@@ -98,6 +97,7 @@ flowchart TB
 | IPN/return gửi trùng | Xử lý idempotent (chỉ xử lý khi `PENDING`) |
 | Gửi mail OTP lỗi (SMTP down) | Tài khoản vẫn được tạo ở trạng thái chưa xác minh, trả `503`; bệnh nhân bấm *Gửi lại mã* (không bị cooldown) |
 | Nhập sai OTP nhiều lần | Tối đa 5 lần/mã rồi khóa mã (`429`), phải gửi lại để lấy mã mới; gateway giới hạn tốc độ riêng cho 3 endpoint này |
+| Appointment Service lỗi khi bác sĩ xem lịch sử thanh toán | Payment trả `503`/`504` (không trả danh sách rỗng, tránh hiểu nhầm là chưa có giao dịch) |
 | Chữ ký VNPay sai / số tiền không khớp | Từ chối, không đổi trạng thái |
 | Service phụ thuộc timeout / mất kết nối | `504` / `503` kèm thông báo rõ ràng; retry ngắn khi chưa kết nối được |
 
@@ -289,6 +289,8 @@ erDiagram
 | `GET /appointments` | của mình | lịch khám của mình | tất cả | |
 | `POST /appointments/{id}/cancel` | ✅ (của mình) | ✅ (lịch của mình) | ✅ | |
 | `POST /appointments/{id}/complete` | | ✅ (của mình) | ✅ | |
-| `GET /payments/me` · `GET /payments` | ✅ · ✗ | ✅ · ✗ | ✅ · ✅ | |
+| `GET /payments/me` | ✅ (của mình) | | ✅ | |
+| `GET /payments/doctor` | ✗ | ✅ (chỉ lịch khám của mình) | ✗ | |
+| `GET /payments` | ✗ | ✗ | ✅ (tất cả) | |
 | `/payments/vnpay/return`, `/ipn` (xác minh HMAC) | | | | ✅ |
 | `/internal/*` | chỉ service-to-service (`X-Internal-Key`), không qua Gateway | | | |

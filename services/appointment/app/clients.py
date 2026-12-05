@@ -1,5 +1,5 @@
-"""HTTP client gọi sang Doctor Service và Payment Service (REST + khóa nội bộ).
-
+"""
+- HTTP client gọi sang Doctor Service và Payment Service (REST + khóa nội bộ).
 - Retry ngắn khi KHÔNG kết nối được (request chưa gửi đi nên retry an toàn).
 - Timeout -> 504, lỗi kết nối -> 503, lỗi nghiệp vụ của service kia được giữ nguyên status.
 """

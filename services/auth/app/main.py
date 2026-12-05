@@ -41,7 +41,7 @@ def seed_users() -> None:
         if SEED_DEMO_DATA:
             seeds += [
                 ("doctor@gmail.com", "doctor123", "BS. Nguyễn Văn An", "doctor"),
-                ("patient@gmail.com", "patient123", "Nạn Nhân", "patient"),
+                ("patient@gmail.com", "patient123", "Bệnh Nhân", "patient"),
             ]
         for email, password, name, role in seeds:
             if db.scalar(select(models.User).where(models.User.email == email)) is None:

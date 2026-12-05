@@ -96,7 +96,7 @@ Dữ liệu mẫu gồm 5 chuyên khoa, 6 bác sĩ và lịch làm việc 8 ngà
 Chỉ cần public **Gateway (cổng 8080)** – mọi service khác nằm sau gateway.
 
 ```bash
-# bật terminal ở foder chứa ngrok.exe
+# bật terminal ở folder chứa ngrok.exe
 ngrok config add-authtoken <TOKEN_CỦA_BẠN> #chỉ lần đầu
 ngrok http 8080
 ```
@@ -137,7 +137,7 @@ Hệ thống luôn **xác minh chữ ký HMAC-SHA512** và **số tiền** của
 3. **Bệnh nhân** (3'): đăng ký bằng Gmail → nhập OTP nhận được trong hộp thư → chọn chuyên khoa *Tim mạch* → *Xem lịch* → chọn ngày & giờ → **Đặt lịch & thanh toán** → bấm *Thanh toán thành công* → lịch chuyển `CONFIRMED`.
 4. **Đặt trùng slot** (30") – đăng nhập tài khoản bệnh nhân thứ hai, đặt đúng slot đó → báo lỗi 409 (chống double-booking).
 5. **Hủy lịch** (30") – hủy lịch đã xác nhận → slot được nhả, giao dịch `REFUNDED`.
-6. **Bác sĩ/Admin** (1') – bác sĩ thấy lịch của mình và bấm *Hoàn thành*; admin tạo bác sĩ/lịch làm việc ở tab *Quản trị*.
+6. **Bác sĩ/Admin** (1') – bác sĩ thấy lịch của mình, bấm *Hoàn thành* và xem *Thanh toán* của riêng mình; admin tạo bác sĩ/lịch làm việc ở tab *Quản trị*.
 7. **Giám sát** (1') – Grafana: request rate, độ trễ p95, lỗi 5xx, số lịch hẹn/giao dịch theo trạng thái, doanh thu. Chạy `python tests/e2e_test.py` rồi xem biểu đồ nhảy lên.
 8. **Chịu lỗi** (tuỳ chọn) – `docker compose stop payment-service` rồi đặt lịch → hệ thống trả lỗi rõ ràng và tự hủy lịch/nhả slot (bù trừ); `docker compose start payment-service` để khôi phục.
 
@@ -163,7 +163,7 @@ Hệ thống luôn **xác minh chữ ký HMAC-SHA512** và **số tiền** của
 | POST | `/appointments/{id}/pay` | patient | Lấy lại link thanh toán |
 | POST | `/appointments/{id}/cancel` | patient/doctor/admin | Hủy lịch (bệnh nhân bị giới hạn trước giờ khám 2 giờ; bác sĩ chỉ hủy lịch của mình, không bị giới hạn) |
 | POST | `/appointments/{id}/complete` | doctor/admin | Hoàn thành khám |
-| GET | `/payments/me` · `/payments` · `/payments/{id}` | chủ/admin | Giao dịch |
+| GET | `/payments/me` · `/payments/doctor` · `/payments` · `/payments/{id}` | chủ giao dịch / bác sĩ (giao dịch của lịch khám của mình) / admin | Giao dịch: `/payments/me` của bệnh nhân, `/payments/doctor` của bác sĩ, `/payments` toàn bộ (admin), `/payments/{id}` chi tiết (chủ/admin) |
 | GET | `/payments/vnpay/return` · `/payments/vnpay/ipn` | công khai (xác minh chữ ký) | Callback VNPay |
 
 Mã lỗi: `400` dữ liệu/nghiệp vụ không hợp lệ · `401` chưa xác thực · `403` không đủ quyền · `404` không tìm thấy · `409` xung đột (slot đã đặt, sai trạng thái) · `422` sai định dạng · `429` vượt giới hạn tốc độ · `502/503/504` lỗi từ service phụ thuộc.
@@ -171,7 +171,7 @@ Mã lỗi: `400` dữ liệu/nghiệp vụ không hợp lệ · `401` chưa xác
 Ví dụ nhanh bằng curl:
 ```bash
 TOKEN=$(curl -s localhost:8080/api/auth/login -H 'Content-Type: application/json' \
-  -d '{"email":"patient@medicare.vn","password":"Patient@123"}' | python -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
+  -d '{"email":"patient@gmail.com","password":"patient123"}' | python -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
 curl -s localhost:8080/api/doctors | head -c 400
 curl -s localhost:8080/api/appointments -H "Authorization: Bearer $TOKEN"
 ```

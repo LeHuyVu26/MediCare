@@ -92,7 +92,7 @@ function renderHeader() {
   const nav = $('#nav'), box = $('#userbox');
   if (!state.user) { nav.innerHTML = ''; box.innerHTML = ''; return; }
   const tabs = [['doctors', 'Tìm bác sĩ'], ['appointments', 'Lịch hẹn']];
-  if (state.user.role !== 'doctor') tabs.push(['payments', 'Thanh toán']);   // bác sĩ không thanh toán nên không cần tab này
+  tabs.push(['payments', 'Thanh toán']);   // patient: giao dịch của mình · doctor: giao dịch của lịch khám của mình · admin: tất cả
   if (state.user.role === 'doctor') tabs.push(['schedule', 'Đăng ký lịch']);   // bác sĩ tự tạo lịch làm việc của mình
   if (state.user.role === 'admin') tabs.push(['admin', 'Quản trị']);
   nav.innerHTML = tabs.map(([k, l]) => `<button class="${state.tab === k ? 'active' : ''}" data-tab="${k}">${l}</button>`).join('');
@@ -118,7 +118,6 @@ function showPaymentBanner() {
   history.replaceState({}, '', '/'); if (r === 'success') state.tab = 'appointments';
 }
 function render() {
-  if (state.user?.role === 'doctor' && state.tab === 'payments') state.tab = 'appointments';
   if (state.user && state.user.role !== 'doctor' && state.tab === 'schedule') state.tab = 'doctors';
   renderHeader();
   if (!state.user) return state.pendingEmail ? renderVerify() : renderAuth();
@@ -276,9 +275,14 @@ function actions(a, role) {
 
 // ---------------------------------------------------------------- payments
 async function renderPayments() {
-  let list = []; try { list = await api(state.user.role === 'admin' ? '/payments' : '/payments/me'); } catch (e) { toast(e.message, false); }
-  $('#view').innerHTML = `<div class="card"><h2>Lịch sử thanh toán</h2><table><tr><th>#</th><th>Lịch hẹn</th><th>Số tiền</th><th>Phương thức</th><th>Trạng thái</th><th>Thời gian</th></tr>
-    ${list.map(p => `<tr><td>${p.id}</td><td>#${p.appointment_id}</td><td>${money(p.amount)}</td><td>${esc(p.method)}</td><td><span class="badge b-${p.status}">${p.status}</span></td><td>${fmt(p.paid_at || p.created_at)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Chưa có giao dịch.</td></tr>'}</table></div>`;
+  const role = state.user.role;
+  // admin: tất cả · bác sĩ: chỉ giao dịch của các lịch khám của chính mình · bệnh nhân: giao dịch của mình
+  const path = role === 'admin' ? '/payments' : role === 'doctor' ? '/payments/doctor' : '/payments/me';
+  let list = []; try { list = await api(path); } catch (e) { toast(e.message, false); }
+  const isDoctor = role === 'doctor', cols = isDoctor ? 7 : 6;
+  $('#view').innerHTML = `<div class="card"><h2>Lịch sử thanh toán</h2>
+    <table><tr><th>#</th><th>Lịch hẹn</th>${isDoctor ? '<th>Bệnh nhân</th>' : ''}<th>Số tiền</th><th>Phương thức</th><th>Trạng thái</th><th>Thời gian</th></tr>
+    ${list.map(p => `<tr><td>${p.id}</td><td>#${p.appointment_id}</td>${isDoctor ? `<td>${esc(p.patient_name || '')}</td>` : ''}<td>${money(p.amount)}</td><td>${esc(p.method)}</td><td><span class="badge b-${p.status}">${p.status}</span></td><td>${fmt(p.paid_at || p.created_at)}</td></tr>`).join('') || `<tr><td colspan="${cols}" class="muted">Chưa có giao dịch.</td></tr>`}</table></div>`;
 }
 
 // ---------------------------------------------------------------- doctor: đăng ký lịch làm việc
@@ -332,7 +336,6 @@ async function renderAdmin() {
     <div class="row"><input name="consultation_fee" type="number" min="0" placeholder="Phí khám (VND)" required style="flex:1"><input name="years_experience" type="number" min="0" placeholder="Số năm KN" style="flex:1"></div>
     <div class="row"><input name="email" type="email" placeholder="Email đăng nhập của bác sĩ" required autocomplete="off" style="flex:1"><input name="password" type="password" placeholder="Mật khẩu (≥ 6 ký tự)" required minlength="6" maxlength="72" autocomplete="new-password" style="flex:1"></div>
     <textarea name="bio" rows="2" placeholder="Giới thiệu"></textarea><button class="btn">Thêm bác sĩ</button></form>
-    <p class="muted" style="margin-top:8px">Hệ thống tự tạo tài khoản đăng nhập cho bác sĩ bằng email và mật khẩu này.</p></div>
   <div class="card"><h2>Tạo lịch làm việc</h2><form id="fslot" class="row">
     <select name="doctor_id" style="flex:2">${docs.map(d => `<option value="${d.id}">${esc(d.full_name)}</option>`).join('')}</select>
     <input name="day" type="date" required value="${ymd(new Date())}" style="flex:1"><input name="start" type="time" value="08:00" style="flex:1"><input name="end" type="time" value="11:30" style="flex:1">
@@ -350,4 +353,4 @@ async function renderAdmin() {
 showPaymentBanner(); render();
 </script>
 </body>
-</html>
+</html

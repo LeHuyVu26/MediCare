@@ -90,6 +90,16 @@ def main() -> int:
     pays = client.get("/api/payments/me", headers=patient).json()
     check("giao dịch được hoàn (REFUNDED)", any(p["appointment_id"] == appt["id"] and p["status"] == "REFUNDED" for p in pays))
 
+    print("\n[4b] Bác sĩ chỉ xem thanh toán của mình")
+    doc = auth(login("doctor@gmail.com", "doctor123"))
+    r = client.get("/api/payments/doctor", headers=doc)
+    own_appts = {a["id"] for a in client.get("/api/appointments", headers=doc).json()}
+    check("bác sĩ xem được /payments/doctor", r.status_code == 200, r.text)
+    check("chỉ gồm giao dịch của lịch khám của chính bác sĩ", r.status_code == 200 and {p["appointment_id"] for p in r.json()} <= own_appts)
+    check("không lộ txn_ref cho bác sĩ", r.status_code == 200 and all("txn_ref" not in p for p in r.json()))
+    check("bác sĩ không xem được toàn bộ giao dịch (/payments) -> 403", client.get("/api/payments", headers=doc).status_code == 403)
+    check("bệnh nhân không gọi được /payments/doctor -> 403", client.get("/api/payments/doctor", headers=patient).status_code == 403)
+
     print("\n[5] Bảo mật")
     check("/internal không truy cập được từ ngoài", client.post("/api/payments/internal/payments").status_code in (401, 403, 404, 405))
     check("/metrics không lộ qua gateway", client.get("/api/metrics").status_code == 404)

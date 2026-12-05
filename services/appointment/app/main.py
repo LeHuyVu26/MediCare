@@ -255,6 +255,19 @@ def complete_appointment(
 
 
 # ------------------------------------------------------------------ internal API
+@app.get(
+    "/internal/appointments/by-doctor/{doctor_user_id}",
+    tags=["internal"],
+    dependencies=[Depends(require_internal)],
+)
+def appointments_of_doctor(doctor_user_id: int, db: Session = Depends(get_db)):
+    """Payment Service gọi để biết bác sĩ (theo user_id) có những lịch hẹn nào -> lọc lịch sử thanh toán của bác sĩ."""
+    rows = db.execute(
+        select(Appointment.id, Appointment.patient_name).where(Appointment.doctor_user_id == doctor_user_id)
+    ).all()
+    return [{"id": r.id, "patient_name": r.patient_name} for r in rows]
+
+
 @app.post(
     "/internal/appointments/{appointment_id}/payment-result",
     tags=["internal"],
