@@ -56,6 +56,8 @@ def _new_txn_ref(appointment_id: int) -> str:
 
 def _payment_url(payment: Payment) -> str:
     if PAYMENT_MODE == "vnpay":
+        if payment.txn_ref is None:
+            raise ValueError("VNPay payment requires a transaction reference")
         return vnpay.build_payment_url(payment.txn_ref, payment.amount, payment.description)
     # URL tương đối: trình duyệt tự dùng đúng host đang truy cập (localhost hoặc ngrok)
     return f"/api/payments/mock/pay/{payment.txn_ref}"

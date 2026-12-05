@@ -28,8 +28,10 @@ def test_register_sends_otp_and_account_is_unverified(client, outbox):
     assert len(outbox[0]["code"]) == 6 and outbox[0]["code"].isdigit()
     with SessionLocal() as db:
         user = db.scalar(select(User).where(User.email == EMAIL))
+        assert user is not None
         assert user.is_verified is False and user.role == "patient"
         otp_row = db.scalar(select(EmailOtp).where(EmailOtp.user_id == user.id))
+        assert otp_row is not None
         assert outbox[0]["code"] not in otp_row.code_hash  # mã không được lưu rõ
 
 
@@ -101,7 +103,9 @@ def test_expired_code_rejected(client, outbox):
     assert register(client, email).status_code == 201
     with SessionLocal() as db:
         user = db.scalar(select(User).where(User.email == email))
+        assert user is not None
         row = db.scalar(select(EmailOtp).where(EmailOtp.user_id == user.id))
+        assert row is not None
         row.expires_at = datetime.now() - timedelta(seconds=1)
         db.commit()
     r = client.post("/auth/verify-email", json={"email": email, "code": outbox[-1]["code"]})

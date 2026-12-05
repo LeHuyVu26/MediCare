@@ -189,6 +189,8 @@ def create_doctor(
     data = body.model_dump(exclude={"email", "password"})
     new_account_id = None
     if body.email:
+        if body.password is None:
+            raise HTTPException(status_code=422, detail="Mật khẩu là bắt buộc khi tạo tài khoản")
         try:
             new_account_id = auth_client.create_doctor_account(body.email, body.password, body.full_name)
         except auth_client.AccountError as exc:

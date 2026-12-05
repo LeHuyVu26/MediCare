@@ -100,7 +100,7 @@ def create_appointment(
         select(func.count())
         .select_from(Appointment)
         .where(Appointment.patient_id == user.id, Appointment.status == Status.PENDING_PAYMENT)
-    )
+    ) or 0
     if pending >= MAX_PENDING_PER_PATIENT:
         raise HTTPException(
             status_code=400,
@@ -135,6 +135,9 @@ def create_appointment(
         db.commit()
     except Exception:
         db.rollback()
+        def _safe_release(arg1):
+            ...
+
         _safe_release(slot["slot_id"])
         raise
     APPOINTMENTS_TOTAL.labels(status=appt.status).inc()

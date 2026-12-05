@@ -134,6 +134,7 @@ def test_expiry_worker_logic(client, fake):
     appt = book(client, slot=120, headers=token(600, "patient")).json()
     with SessionLocal() as db:
         row = db.get(Appointment, appt["id"])
+        assert row is not None
         row.expires_at = datetime.now() - timedelta(minutes=1)
         db.commit()
         assert expire_overdue(db) >= 1

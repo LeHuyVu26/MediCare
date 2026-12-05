@@ -59,6 +59,8 @@ def expire_resend_cooldown(email):
 
     with SessionLocal() as db:
         user = db.scalar(select(User).where(User.email == email))
+        assert user is not None
         row = db.scalar(select(EmailOtp).where(EmailOtp.user_id == user.id))
+        assert row is not None
         row.sent_at = datetime.now() - timedelta(minutes=5)
         db.commit()
