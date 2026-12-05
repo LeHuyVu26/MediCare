@@ -206,3 +206,33 @@ def test_admin_can_list_and_create_doctor_account(client):
     login(client, "bs@example.com", "doctor123")  # tài khoản admin tạo dùng được ngay, không cần OTP
     users = client.get("/auth/users", headers=admin).json()
     assert {u["email"] for u in users} >= {"admin@medicare.vn", "bs@example.com", EMAIL}
+
+
+# ------------------------------------------------------------------ endpoint nội bộ cho Doctor Service
+INTERNAL = {"X-Internal-Key": "test-internal"}
+
+
+def test_internal_endpoints_require_internal_key(client):
+    body = {"email": "bs.noi.bo@example.com", "password": "doctor123", "full_name": "BS Noi Bo"}
+    assert client.post("/internal/users", json=body).status_code == 403
+    assert client.post("/internal/users", json=body, headers={"X-Internal-Key": "sai"}).status_code == 403
+    assert client.delete("/internal/users/999").status_code == 403
+
+
+def test_internal_create_doctor_account_then_login_and_rollback(client):
+    body = {"email": "BS.Noi.Bo2@Example.com", "password": "doctor123", "full_name": "BS Noi Bo 2"}
+    r = client.post("/internal/users", json=body, headers=INTERNAL)
+    assert r.status_code == 201
+    user = r.json()
+    assert user["role"] == "doctor" and user["is_verified"] is True and user["email"] == "bs.noi.bo2@example.com"
+    login(client, "bs.noi.bo2@example.com", "doctor123")  # dùng được ngay, không cần OTP
+    assert client.post("/internal/users", json=body, headers=INTERNAL).status_code == 409  # trùng email
+
+    assert client.delete(f"/internal/users/{user['id']}", headers=INTERNAL).status_code == 204
+    assert client.delete(f"/internal/users/{user['id']}", headers=INTERNAL).status_code == 204  # idempotent
+    assert client.post("/auth/login", json={"email": "bs.noi.bo2@example.com", "password": "doctor123"}).status_code == 401
+
+
+def test_internal_delete_refuses_non_doctor_accounts(client):
+    admin_id = client.get("/auth/me", headers=login(client, "admin@medicare.vn", "Admin@123")).json()["id"]
+    assert client.delete(f"/internal/users/{admin_id}", headers=INTERNAL).status_code == 403

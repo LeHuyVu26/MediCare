@@ -214,17 +214,21 @@ def pay_again(
 @app.post("/appointments/{appointment_id}/cancel", response_model=schemas.AppointmentOut, tags=["appointments"])
 def cancel_appointment(
     appointment_id: int,
-    user: CurrentUser = Depends(require_roles("patient", "admin")),
+    user: CurrentUser = Depends(require_roles("patient", "doctor", "admin")),
     db: Session = Depends(get_db),
 ):
-    """Hủy lịch. Lịch đã xác nhận chỉ được hủy trước giờ khám CANCEL_BEFORE_HOURS giờ (admin không bị giới hạn)."""
+    """Hủy lịch. Bệnh nhân chỉ được hủy lịch đã xác nhận trước giờ khám CANCEL_BEFORE_HOURS giờ.
+
+    Bác sĩ (chỉ lịch của mình) và admin không bị giới hạn này, vì bác sĩ có thể có việc đột xuất.
+    Hủy xong slot được nhả và khoản thanh toán (nếu có) được hoàn lại.
+    """
     appt = _get_or_404(db, appointment_id)
     _ensure_visible(appt, user)
     if appt.status not in (Status.PENDING_PAYMENT, Status.CONFIRMED):
         raise HTTPException(status_code=409, detail=f"Không thể hủy lịch ở trạng thái {appt.status}")
     if (
         appt.status == Status.CONFIRMED
-        and user.role != "admin"
+        and user.role == "patient"
         and appt.start_time - datetime.now() < timedelta(hours=CANCEL_BEFORE_HOURS)
     ):
         raise HTTPException(

@@ -71,6 +71,7 @@ services:
       <<: *service-env
       DATABASE_URL: postgresql+psycopg2://medicare:${POSTGRES_PASSWORD:-medicare_pg_pass}@doctor-db:5432/doctor_db
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+      AUTH_SERVICE_URL: http://auth-service:8000   # Doctor gọi Auth để tạo tài khoản khi thêm bác sĩ
     depends_on:
       doctor-db: { condition: service_healthy }
     healthcheck: *service-healthcheck

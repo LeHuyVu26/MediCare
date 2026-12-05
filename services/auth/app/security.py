@@ -1,12 +1,13 @@
+import secrets
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import jwt
-from fastapi import Depends, HTTPException
+from fastapi import Depends, Header, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
-from .config import ACCESS_TOKEN_EXPIRE_MINUTES, JWT_ALGORITHM, JWT_SECRET
+from .config import ACCESS_TOKEN_EXPIRE_MINUTES, INTERNAL_API_KEY, JWT_ALGORITHM, JWT_SECRET
 from .database import get_db
 from .models import User
 
@@ -64,3 +65,9 @@ def require_roles(*roles: str):
         return user
 
     return checker
+
+
+def require_internal(x_internal_key: str | None = Header(default=None)) -> None:
+    """Bảo vệ các endpoint /internal/* (chỉ service-to-service, không được gateway công khai)."""
+    if not x_internal_key or not secrets.compare_digest(x_internal_key, INTERNAL_API_KEY):
+        raise HTTPException(status_code=403, detail="Chỉ cho phép gọi nội bộ giữa các service")

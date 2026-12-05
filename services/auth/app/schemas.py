@@ -93,6 +93,19 @@ class TokenOut(BaseModel):
     user: UserOut
 
 
+class InternalAccountIn(BaseModel):
+    """Doctor Service nhờ Auth tạo tài khoản đăng nhập cho bác sĩ mới (role luôn là doctor)."""
+
+    email: str
+    password: str = Field(min_length=6, max_length=72)
+    full_name: str = Field(min_length=2, max_length=120)
+
+    @field_validator("email")
+    @classmethod
+    def _check_email(cls, v: str) -> str:
+        return _normalize_email(v)
+
+
 class RegisterOut(BaseModel):
     email: str
     verification_required: bool = True

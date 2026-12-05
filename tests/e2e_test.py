@@ -1,4 +1,4 @@
-"""Kiểm thử end-to-end qua API Gateway (cần `docker compose up -d` trước, PAYMENT_MODE=mock)"""
+"""Kiểm thử end-to-end qua API Gateway (cần `docker compose up -d` trước, PAYMENT_MODE=mock)."""
 import os
 import sys
 import time
@@ -7,7 +7,7 @@ from datetime import date, timedelta
 
 import httpx
 
-BASE = os.getenv("BASE_URL", "https://craziness-grit-overspend.ngrok-free.dev").rstrip("/")
+BASE = os.getenv("BASE_URL", "http://localhost:8080").rstrip("/")
 client = httpx.Client(base_url=BASE, timeout=15, follow_redirects=False, headers={"ngrok-skip-browser-warning": "1"})
 passed = failed = 0
 

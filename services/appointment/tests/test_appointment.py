@@ -91,6 +91,19 @@ def test_cannot_cancel_confirmed_close_to_start_but_admin_can(client, fake):
     assert client.post(f"/appointments/{appt['id']}/cancel", headers=ADMIN).status_code == 200
 
 
+def test_doctor_can_cancel_own_confirmed_appointment_even_close_to_start(client, fake):
+    fake.hours_ahead = 1  # bệnh nhân bị chặn (< 2 giờ), bác sĩ thì không
+    appt = book(client, slot=111, headers=OTHER).json()
+    client.post(f"/internal/appointments/{appt['id']}/payment-result",
+                json={"payment_id": 1, "status": "SUCCESS"}, headers=INTERNAL)
+    assert client.post(f"/appointments/{appt['id']}/cancel", headers=token(55, "doctor")).status_code == 404  # bác sĩ khác
+    assert client.post(f"/appointments/{appt['id']}/cancel", headers=OTHER).status_code == 409                # bệnh nhân bị chặn
+    r = client.post(f"/appointments/{appt['id']}/cancel", headers=DOCTOR)
+    assert r.status_code == 200 and r.json()["status"] == "CANCELLED"
+    assert 111 in fake.released and appt["id"] in fake.voided  # nhả slot + hoàn tiền
+    assert client.post(f"/appointments/{appt['id']}/cancel", headers=DOCTOR).status_code == 409  # hủy lần 2
+
+
 def test_visibility_rules(client, fake):
     appt = book(client, slot=109, headers=P7).json()
     assert client.get(f"/appointments/{appt['id']}", headers=OTHER).status_code == 404   # bệnh nhân khác

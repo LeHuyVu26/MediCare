@@ -91,7 +91,9 @@ function logout() {
 function renderHeader() {
   const nav = $('#nav'), box = $('#userbox');
   if (!state.user) { nav.innerHTML = ''; box.innerHTML = ''; return; }
-  const tabs = [['doctors', 'Tìm bác sĩ'], ['appointments', 'Lịch hẹn'], ['payments', 'Thanh toán']];
+  const tabs = [['doctors', 'Tìm bác sĩ'], ['appointments', 'Lịch hẹn']];
+  if (state.user.role !== 'doctor') tabs.push(['payments', 'Thanh toán']);   // bác sĩ không thanh toán nên không cần tab này
+  if (state.user.role === 'doctor') tabs.push(['schedule', 'Đăng ký lịch']);   // bác sĩ tự tạo lịch làm việc của mình
   if (state.user.role === 'admin') tabs.push(['admin', 'Quản trị']);
   nav.innerHTML = tabs.map(([k, l]) => `<button class="${state.tab === k ? 'active' : ''}" data-tab="${k}">${l}</button>`).join('');
   nav.querySelectorAll('button').forEach(b => b.onclick = () => { clearBanner(); state.tab = b.dataset.tab; render(); });
@@ -116,9 +118,11 @@ function showPaymentBanner() {
   history.replaceState({}, '', '/'); if (r === 'success') state.tab = 'appointments';
 }
 function render() {
+  if (state.user?.role === 'doctor' && state.tab === 'payments') state.tab = 'appointments';
+  if (state.user && state.user.role !== 'doctor' && state.tab === 'schedule') state.tab = 'doctors';
   renderHeader();
   if (!state.user) return state.pendingEmail ? renderVerify() : renderAuth();
-  ({ doctors: renderDoctors, appointments: renderAppointments, payments: renderPayments, admin: renderAdmin })[state.tab]();
+  ({ doctors: renderDoctors, appointments: renderAppointments, payments: renderPayments, schedule: renderSchedule, admin: renderAdmin })[state.tab]();
 }
 
 // ---------------------------------------------------------------- auth
@@ -132,7 +136,7 @@ function renderAuth(mode = 'login') {
       <input name="password" type="password" placeholder="Mật khẩu (≥ 6 ký tự)" required minlength="6" maxlength="72" autocomplete="${mode==='register' ? 'new-password' : 'current-password'}">
       <button class="btn" style="width:100%">${mode==='login' ? 'Đăng nhập' : 'Tạo tài khoản'}</button>
     </form>
-    <p class="muted">Tài khoản demo:<br> <b>patient@gmail.com</b> / patient123<br> <b>doctor@gmail.com</b> / doctor123<br> <b>admin@gmail.com</b> / admin123</p></div>`;
+    <p class="muted">Tài khoản demo (Mock): <br><b>patient@gmail.com</b> / patient123<br><b>doctor@gmail.com</b> / doctor123 <br>Tài khoản admin: <br><b>admin@gmail.com</b> / admin123</p></div>`;
   $('#tl').onclick = () => renderAuth('login'); $('#tr').onclick = () => renderAuth('register');
   $('#f').onsubmit = async (e) => {
     e.preventDefault(); const body = Object.fromEntries(new FormData(e.target));
@@ -207,7 +211,7 @@ async function renderDoctors() {
       <select id="sp" style="flex:1"><option value="">Tất cả chuyên khoa</option>${state.specialties.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select>
       <input id="q" placeholder="Tên bác sĩ..." style="flex:1"><button class="btn" id="go" style="margin-bottom:10px">Tìm</button></div></div>
     <div id="list" class="grid"></div><div id="booking"></div>`;
-  $('#go').onclick = loadDoctors; $('#q').onkeydown = (e) => e.key === 'Enter' && loadDoctors(); loadDoctors();
+  $('#go').onclick = loadDoctors; $('#q').onkeydown = (e) => { if (e.key === 'Enter') loadDoctors(); }; loadDoctors();
 }
 async function loadDoctors() {
   const p = new URLSearchParams(); if ($('#sp').value) p.set('specialty_id', $('#sp').value); if ($('#q').value) p.set('q', $('#q').value);
@@ -254,6 +258,7 @@ async function renderAppointments() {
       <td>${fmt(a.start_time)}</td><td>${money(a.fee)}</td><td><span class="badge b-${a.status}">${a.status}</span></td>
       <td class="row">${actions(a, role)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Chưa có lịch hẹn.</td></tr>'}</table></div>`;
   $('#view').querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
+    if (b.dataset.act === 'cancel' && !confirm('Bạn chắc chắn muốn hủy lịch hẹn này? Khoản thanh toán (nếu có) sẽ được hoàn lại.')) return;
     try {
       const r = await api(`/appointments/${b.dataset.id}/${b.dataset.act}`, { method: 'POST' });
       if (b.dataset.act === 'pay' && r.payment_url) return location.href = r.payment_url;
@@ -264,7 +269,7 @@ async function renderAppointments() {
 function actions(a, role) {
   const out = [];
   if (role === 'patient' && a.status === 'PENDING_PAYMENT') out.push(`<button class="btn" data-act="pay" data-id="${a.id}">Thanh toán</button>`);
-  if ((role === 'patient' || role === 'admin') && ['PENDING_PAYMENT', 'CONFIRMED'].includes(a.status)) out.push(`<button class="btn danger" data-act="cancel" data-id="${a.id}">Hủy</button>`);
+  if (['PENDING_PAYMENT', 'CONFIRMED'].includes(a.status)) out.push(`<button class="btn danger" data-act="cancel" data-id="${a.id}">Hủy</button>`);
   if ((role === 'doctor' || role === 'admin') && a.status === 'CONFIRMED') out.push(`<button class="btn sec" data-act="complete" data-id="${a.id}">Hoàn thành</button>`);
   return out.join('');
 }
@@ -276,6 +281,47 @@ async function renderPayments() {
     ${list.map(p => `<tr><td>${p.id}</td><td>#${p.appointment_id}</td><td>${money(p.amount)}</td><td>${esc(p.method)}</td><td><span class="badge b-${p.status}">${p.status}</span></td><td>${fmt(p.paid_at || p.created_at)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Chưa có giao dịch.</td></tr>'}</table></div>`;
 }
 
+// ---------------------------------------------------------------- doctor: đăng ký lịch làm việc
+async function renderSchedule() {
+  let me = null;
+  try { me = (await api('/doctors')).find(d => d.user_id === state.user.id); } catch (e) { toast(e.message, false); }
+  if (!me) {
+    $('#view').innerHTML = `<div class="card"><h2>Đăng ký lịch</h2><p class="muted">Tài khoản của bạn chưa được gắn với hồ sơ bác sĩ nào. Vui lòng liên hệ admin.</p></div>`;
+    return;
+  }
+  state.schedDay = state.schedDay || ymd(new Date());
+  const timeOf = (iso) => new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  $('#view').innerHTML = `<div class="card"><h2>Đăng ký lịch làm việc</h2>
+    <form id="fsch" class="row">
+      <input name="day" type="date" required min="${ymd(new Date())}" value="${state.schedDay}" style="flex:1">
+      <input name="start" type="time" required value="08:00" style="flex:1"><input name="end" type="time" required value="11:30" style="flex:1">
+      <select name="duration_minutes" style="width:140px">${[15, 20, 30, 45, 60].map(m => `<option value="${m}" ${m === 30 ? 'selected' : ''}>${m} phút/lượt</option>`).join('')}</select>
+      <button class="btn" style="margin-bottom:10px">Đăng ký lịch</button></form></div>
+    <div class="card"><h2>Lịch của tôi</h2><div class="row"><input id="sday" type="date" value="${state.schedDay}" style="width:200px"></div><div id="slist"></div></div>`;
+  const load = async () => {
+    let slots = [];
+    try { slots = await api(`/doctors/${me.id}/slots?day=${state.schedDay}&only_available=false`); } catch (e) { return toast(e.message, false); }
+    $('#slist').innerHTML = `<table><tr><th>Khung giờ</th><th>Trạng thái</th><th></th></tr>${slots.map(s => `<tr><td>${timeOf(s.start_time)} – ${timeOf(s.end_time)}</td>
+      <td>${s.is_booked ? '<span class="badge b-CONFIRMED">Đã có người đặt</span>' : '<span class="badge">Còn trống</span>'}</td>
+      <td>${s.is_booked ? '' : `<button class="btn danger" data-del="${s.id}">Xóa</button>`}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Chưa có khung giờ nào trong ngày này.</td></tr>'}</table>`;
+    $('#slist').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      try { await api(`/doctors/${me.id}/slots/${b.dataset.del}`, { method: 'DELETE' }); toast('Đã xóa khung giờ'); load(); } catch (e) { toast(e.message, false); }
+    });
+  };
+  $('#sday').onchange = (e) => { state.schedDay = e.target.value; load(); };
+  $('#fsch').onsubmit = async (e) => {
+    e.preventDefault();
+    const b = Object.fromEntries(new FormData(e.target));
+    if (b.end <= b.start) return toast('Giờ kết thúc phải sau giờ bắt đầu', false);
+    try {
+      const created = await api(`/doctors/${me.id}/slots/generate`, { method: 'POST', body: { day: b.day, start: b.start, end: b.end, duration_minutes: +b.duration_minutes } });
+      toast(created.length ? `Đã đăng ký ${created.length} khung giờ` : 'Các khung giờ này đã có sẵn, không tạo thêm');
+      state.schedDay = b.day; $('#sday').value = b.day; load();
+    } catch (err) { toast(err.message, false); }
+  };
+  load();
+}
+
 // ---------------------------------------------------------------- admin
 async function renderAdmin() {
   const [sps, docs] = await Promise.all([api('/specialties'), api('/doctors')]); state.specialties = sps;
@@ -283,20 +329,22 @@ async function renderAdmin() {
   <div class="card"><h2>Thêm chuyên khoa</h2><form id="fsp" class="row"><input name="name" placeholder="Tên chuyên khoa" required style="flex:1"><input name="description" placeholder="Mô tả" style="flex:2"><button class="btn" style="margin-bottom:10px">Thêm</button></form></div>
   <div class="card"><h2>Thêm bác sĩ</h2><form id="fdoc">
     <div class="row"><input name="full_name" placeholder="Họ tên bác sĩ" required style="flex:2"><select name="specialty_id" style="flex:1">${sps.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></div>
-    <div class="row"><input name="consultation_fee" type="number" min="0" placeholder="Phí khám (VND)" required style="flex:1"><input name="years_experience" type="number" min="0" placeholder="Số năm KN" style="flex:1"><input name="user_id" type="number" placeholder="user_id tài khoản bác sĩ (tuỳ chọn)" style="flex:1"></div>
-    <textarea name="bio" rows="2" placeholder="Giới thiệu"></textarea><button class="btn">Thêm bác sĩ</button></form></div>
+    <div class="row"><input name="consultation_fee" type="number" min="0" placeholder="Phí khám (VND)" required style="flex:1"><input name="years_experience" type="number" min="0" placeholder="Số năm KN" style="flex:1"></div>
+    <div class="row"><input name="email" type="email" placeholder="Email đăng nhập của bác sĩ" required autocomplete="off" style="flex:1"><input name="password" type="password" placeholder="Mật khẩu (≥ 6 ký tự)" required minlength="6" maxlength="72" autocomplete="new-password" style="flex:1"></div>
+    <textarea name="bio" rows="2" placeholder="Giới thiệu"></textarea><button class="btn">Thêm bác sĩ</button></form>
+    <p class="muted" style="margin-top:8px">Hệ thống tự tạo tài khoản đăng nhập cho bác sĩ bằng email và mật khẩu này.</p></div>
   <div class="card"><h2>Tạo lịch làm việc</h2><form id="fslot" class="row">
     <select name="doctor_id" style="flex:2">${docs.map(d => `<option value="${d.id}">${esc(d.full_name)}</option>`).join('')}</select>
     <input name="day" type="date" required value="${ymd(new Date())}" style="flex:1"><input name="start" type="time" value="08:00" style="flex:1"><input name="end" type="time" value="11:30" style="flex:1">
     <input name="duration_minutes" type="number" value="30" style="width:90px"><button class="btn" style="margin-bottom:10px">Sinh slot</button></form></div>
-  <div class="card"><h2>Tạo tài khoản (bác sĩ / admin)</h2><form id="fuser" class="row">
+  <div class="card"><h2>Tạo tài khoản quản trị (admin)</h2><form id="fuser" class="row">
     <input name="full_name" placeholder="Họ tên" required style="flex:1"><input name="email" type="email" placeholder="Email" required style="flex:1"><input name="password" type="password" placeholder="Mật khẩu" required minlength="6" style="flex:1">
-    <select name="role" style="width:120px"><option>doctor</option><option>admin</option><option>patient</option></select><button class="btn" style="margin-bottom:10px">Tạo</button></form></div>`;
-  const submit = (id, fn) => $(id).onsubmit = async (e) => { e.preventDefault(); try { await fn(Object.fromEntries(new FormData(e.target))); toast('Thành công'); e.target.reset(); } catch (err) { toast(err.message, false); } };
+    <button class="btn" style="margin-bottom:10px">Tạo</button></form></div>`;
+  const submit = (id, fn, msg = 'Thành công', refresh = false) => $(id).onsubmit = async (e) => { e.preventDefault(); try { await fn(Object.fromEntries(new FormData(e.target))); toast(msg); e.target.reset(); if (refresh) renderAdmin(); } catch (err) { toast(err.message, false); } };
   submit('#fsp', b => api('/specialties', { method: 'POST', body: b }));
-  submit('#fdoc', b => api('/doctors', { method: 'POST', body: { ...b, specialty_id: +b.specialty_id, consultation_fee: +b.consultation_fee, years_experience: +(b.years_experience || 0), user_id: b.user_id ? +b.user_id : null } }));
+  submit('#fdoc', b => api('/doctors', { method: 'POST', body: { ...b, specialty_id: +b.specialty_id, consultation_fee: +b.consultation_fee, years_experience: +(b.years_experience || 0) } }), 'Đã thêm bác sĩ và tạo tài khoản đăng nhập', true);
   submit('#fslot', b => api(`/doctors/${b.doctor_id}/slots/generate`, { method: 'POST', body: { day: b.day, start: b.start, end: b.end, duration_minutes: +b.duration_minutes } }));
-  submit('#fuser', b => api('/auth/users', { method: 'POST', body: b }));
+  submit('#fuser', b => api('/auth/users', { method: 'POST', body: { ...b, role: 'admin' } }), 'Đã tạo tài khoản admin');
 }
 
 showPaymentBanner(); render();

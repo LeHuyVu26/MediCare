@@ -13,7 +13,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import models, schemas
+from . import auth_client, models, schemas
 from .config import SEED_DEMO_DATA
 from .database import SessionLocal, get_db, init_db
 from .security import CurrentUser, get_current_user, require_internal, require_roles
@@ -65,7 +65,7 @@ def seed_demo_data() -> None:
             sp[name] = obj
         db.flush()
         doctors = [
-            # user_id=2 trùng với tài khoản bác sĩ demo (doctor@medicare.vn) do Auth Service seed
+            # user_id=2 trùng với tài khoản bác sĩ demo (doctor@gmail.com) do Auth Service seed
             ("BS. Nguyễn Văn An", "Nội tổng quát", 15, 200000, 2, "15 năm kinh nghiệm nội khoa, từng công tác tại BV Chợ Rẫy."),
             ("BS. Lê Thị Bình", "Tim mạch", 12, 350000, None, "Chuyên gia tim mạch can thiệp, nghiên cứu tăng huyết áp."),
             ("BS. Phạm Quốc Cường", "Tim mạch", 20, 450000, None, "Hơn 20 năm điều trị bệnh mạch vành và suy tim."),
@@ -179,11 +179,30 @@ def create_doctor(
     _: CurrentUser = Depends(require_roles("admin")),
     db: Session = Depends(get_db),
 ):
+    """Thêm bác sĩ. Nếu có email + mật khẩu: nhờ Auth Service tạo tài khoản đăng nhập rồi gắn `user_id` vào hồ sơ.
+
+    Hai dữ liệu nằm ở hai service/DB khác nhau nên làm theo kiểu saga: tạo tài khoản -> lưu hồ sơ;
+    nếu lưu hồ sơ lỗi thì gọi Auth xóa tài khoản vừa tạo (bù trừ), tránh để lại tài khoản mồ côi.
+    """
     if db.get(models.Specialty, body.specialty_id) is None:
-        raise HTTPException(status_code=404, detail="Chuyên khoa không tồn tại")
-    doctor = models.Doctor(**body.model_dump())
+        raise HTTPException(status_code=404, detail="Chuyên khoa không tồn tại")  # kiểm tra trước khi tạo tài khoản
+    data = body.model_dump(exclude={"email", "password"})
+    new_account_id = None
+    if body.email:
+        try:
+            new_account_id = auth_client.create_doctor_account(body.email, body.password, body.full_name)
+        except auth_client.AccountError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail)
+        data["user_id"] = new_account_id
+    doctor = models.Doctor(**data)
     db.add(doctor)
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        if new_account_id is not None:
+            auth_client.delete_account(new_account_id)
+        raise
     db.refresh(doctor)
     return doctor
 
@@ -238,6 +257,8 @@ def create_slots(
     for item in body:
         if item.end_time <= item.start_time:
             raise HTTPException(status_code=400, detail="Giờ kết thúc phải sau giờ bắt đầu")
+        if item.start_time < datetime.now():
+            raise HTTPException(status_code=400, detail="Không thể tạo lịch làm việc trong quá khứ")
         slots.append(models.TimeSlot(doctor_id=doctor_id, start_time=item.start_time, end_time=item.end_time))
     db.add_all(slots)
     try:
@@ -259,6 +280,8 @@ def generate_slots_endpoint(
     _ensure_can_manage_slots(user, doctor)
     if body.end <= body.start:
         raise HTTPException(status_code=400, detail="Giờ kết thúc phải sau giờ bắt đầu")
+    if body.day < date.today():
+        raise HTTPException(status_code=400, detail="Không thể tạo lịch làm việc cho ngày đã qua")
     return generate_slots(db, doctor_id, body.day, body.start, body.end, body.duration_minutes)
 
 

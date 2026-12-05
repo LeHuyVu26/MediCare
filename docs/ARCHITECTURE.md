@@ -29,7 +29,7 @@ flowchart LR
     D --- UC10(Đánh dấu hoàn thành)
     A([Quản trị viên]) --- UC1
     A --- UC11(Quản lý chuyên khoa & bác sĩ)
-    A --- UC12(Tạo tài khoản bác sĩ / admin)
+    A --- UC12(Thêm bác sĩ + tạo tài khoản đăng nhập)
     A --- UC8
     A --- UC13(Xem tất cả lịch hẹn & giao dịch)
     UC5 --- G([Cổng thanh toán VNPay])
@@ -102,6 +102,25 @@ flowchart TB
 | Service phụ thuộc timeout / mất kết nối | `504` / `503` kèm thông báo rõ ràng; retry ngắn khi chưa kết nối được |
 
 ## 3. Luồng đặt lịch & thanh toán
+
+### 3.00 Admin thêm bác sĩ (Doctor → Auth, saga bù trừ)
+```mermaid
+sequenceDiagram
+    actor AD as Admin
+    participant GW as Gateway
+    participant DO as Doctor Service
+    participant AU as Auth Service
+    AD->>GW: POST /api/doctors {hồ sơ, email, mật khẩu}
+    GW->>DO: kiểm tra JWT role=admin + chuyên khoa tồn tại
+    DO->>AU: POST /internal/users (X-Internal-Key)
+    AU-->>DO: 201 {id} (tài khoản role=doctor, đã xác minh)
+    DO->>DO: lưu hồ sơ bác sĩ với user_id = id
+    alt lưu hồ sơ lỗi
+        DO->>AU: DELETE /internal/users/{id} (bù trừ)
+    end
+    DO-->>AD: 201 {bác sĩ}
+```
+Email trùng → Auth trả 409 và **không** tạo hồ sơ. Admin không cần tạo tài khoản riêng rồi nhập tay `user_id`.
 
 ### 3.0 Đăng ký & xác minh email (OTP)
 ```mermaid
@@ -268,7 +287,7 @@ erDiagram
 | `POST /doctors/{id}/slots*`, `DELETE …/slots/{id}` | | ✅ (của mình) | ✅ | |
 | `POST /appointments`, `POST /appointments/{id}/pay` | ✅ | | | |
 | `GET /appointments` | của mình | lịch khám của mình | tất cả | |
-| `POST /appointments/{id}/cancel` | ✅ (của mình) | | ✅ | |
+| `POST /appointments/{id}/cancel` | ✅ (của mình) | ✅ (lịch của mình) | ✅ | |
 | `POST /appointments/{id}/complete` | | ✅ (của mình) | ✅ | |
 | `GET /payments/me` · `GET /payments` | ✅ · ✗ | ✅ · ✗ | ✅ · ✅ | |
 | `/payments/vnpay/return`, `/ipn` (xác minh HMAC) | | | | ✅ |

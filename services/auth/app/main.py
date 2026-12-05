@@ -2,7 +2,7 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Response
 from prometheus_fastapi_instrumentator import Instrumentator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -25,6 +25,7 @@ from .security import (
     create_access_token,
     get_current_user,
     hash_password,
+    require_internal,
     require_roles,
     verify_password,
 )
@@ -233,3 +234,47 @@ def admin_create_user(
         db.rollback()
         raise HTTPException(status_code=409, detail="Email đã được đăng ký")
     return user
+
+
+# ------------------------------------------------------------------ nội bộ (service-to-service)
+@app.post(
+    "/internal/users",
+    response_model=schemas.UserOut,
+    status_code=201,
+    tags=["internal"],
+    dependencies=[Depends(require_internal)],
+)
+def internal_create_doctor_account(body: schemas.InternalAccountIn, db: Session = Depends(get_db)):
+    """Doctor Service gọi khi admin thêm bác sĩ: tạo luôn tài khoản đăng nhập (role=doctor, đã xác minh)."""
+    user = models.User(
+        email=body.email,
+        password_hash=hash_password(body.password),
+        full_name=body.full_name.strip(),
+        role="doctor",
+        is_verified=True,
+    )
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Email đã được đăng ký")
+    db.refresh(user)
+    return user
+
+
+@app.delete(
+    "/internal/users/{user_id}",
+    status_code=204,
+    tags=["internal"],
+    dependencies=[Depends(require_internal)],
+)
+def internal_delete_doctor_account(user_id: int, db: Session = Depends(get_db)):
+    """Bù trừ (saga): Doctor Service lưu hồ sơ bác sĩ thất bại -> xóa tài khoản vừa tạo. Idempotent; chỉ xóa role doctor."""
+    user = db.get(models.User, user_id)
+    if user is not None:
+        if user.role != "doctor":
+            raise HTTPException(status_code=403, detail="Chỉ được xóa tài khoản bác sĩ")
+        db.delete(user)
+        db.commit()
+    return Response(status_code=204)

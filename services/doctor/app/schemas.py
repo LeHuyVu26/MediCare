@@ -1,6 +1,7 @@
+import re
 from datetime import date, datetime, time
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 def _naive(v: datetime) -> datetime:
@@ -19,12 +20,34 @@ class SpecialtyOut(SpecialtyIn):
 
 
 class DoctorIn(BaseModel):
+    """Thêm bác sĩ. Có 2 cách gắn tài khoản đăng nhập:
+    - nhập `email` + `password`: hệ thống tự tạo tài khoản (role doctor) rồi gắn vào hồ sơ;
+    - hoặc `user_id` của một tài khoản có sẵn (tuỳ chọn, giữ để tương thích).
+    """
+
     full_name: str = Field(min_length=2, max_length=120)
     specialty_id: int
     bio: str | None = None
     years_experience: int = Field(default=0, ge=0, le=70)
     consultation_fee: int = Field(default=0, ge=0)
     user_id: int | None = None
+    email: str | None = Field(default=None, max_length=254)
+    password: str | None = Field(default=None, min_length=6, max_length=72)
+
+    @model_validator(mode="after")
+    def _check_account(self):
+        if self.email is not None:
+            email = self.email.strip().lower()
+            if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+                raise ValueError("Email không hợp lệ")
+            self.email = email
+            if self.password is None:
+                raise ValueError("Cần nhập mật khẩu cho tài khoản bác sĩ")
+            if self.user_id is not None:
+                raise ValueError("Chỉ chọn một: tạo tài khoản mới (email + mật khẩu) hoặc gắn user_id có sẵn")
+        elif self.password is not None:
+            raise ValueError("Cần nhập email cho tài khoản bác sĩ")
+        return self
 
 
 class DoctorUpdate(BaseModel):

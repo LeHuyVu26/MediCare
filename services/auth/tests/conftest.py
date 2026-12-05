@@ -3,6 +3,7 @@ import os
 os.environ["DATABASE_URL"] = "sqlite:///./test_auth.db"
 os.environ["JWT_SECRET"] = "test-secret-test-secret-test-secret-1234"
 os.environ["SEED_DEMO_DATA"] = "false"
+os.environ["INTERNAL_API_KEY"] = "test-internal"
 os.environ["EMAIL_MODE"] = "console"      # không gửi mail thật khi test
 os.environ["OTP_RESEND_SECONDS"] = "60"
 os.environ["OTP_MAX_ATTEMPTS"] = "5"

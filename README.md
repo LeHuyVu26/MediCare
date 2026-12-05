@@ -97,7 +97,7 @@ Chỉ cần public **Gateway (cổng 8080)** – mọi service khác nằm sau g
 
 ```bash
 # bật terminal ở foder chứa ngrok.exe
-ngrok config add-authtoken <TOKEN_CỦA_BẠN>
+ngrok config add-authtoken <TOKEN_CỦA_BẠN> #chỉ lần đầu
 ngrok http 8080
 ```
 
@@ -156,12 +156,12 @@ Hệ thống luôn **xác minh chữ ký HMAC-SHA512** và **số tiền** của
 | GET | `/specialties` · `/doctors?specialty_id=&q=` · `/doctors/{id}` | công khai | Tra cứu chuyên khoa, bác sĩ |
 | POST | `/specialties` · `/doctors` · PUT `/doctors/{id}` | admin | Quản lý chuyên khoa, bác sĩ. `POST /doctors` nhận thêm `email` + `password` → Doctor Service gọi Auth Service tạo tài khoản rồi gắn `user_id` |
 | GET | `/doctors/{id}/slots?day=YYYY-MM-DD&only_available=true` | công khai | Khung giờ của bác sĩ |
-| POST | `/doctors/{id}/slots` · `/slots/generate` · DELETE `/slots/{sid}` | admin / bác sĩ chủ | Quản lý lịch làm việc |
+| POST | `/doctors/{id}/slots` · `/slots/generate` · DELETE `/slots/{sid}` | admin / bác sĩ chủ | Quản lý lịch làm việc (bác sĩ chỉ tạo/xóa cho chính mình, tab *Đăng ký lịch*; không tạo được lịch trong quá khứ) |
 | POST | `/appointments` | patient | Đặt lịch (giữ chỗ + tạo thanh toán) |
 | GET | `/appointments?status=` | đăng nhập | Lịch hẹn (theo vai trò) |
 | GET | `/appointments/{id}` | chủ lịch/bác sĩ/admin | Chi tiết |
 | POST | `/appointments/{id}/pay` | patient | Lấy lại link thanh toán |
-| POST | `/appointments/{id}/cancel` | patient/admin | Hủy lịch |
+| POST | `/appointments/{id}/cancel` | patient/doctor/admin | Hủy lịch (bệnh nhân bị giới hạn trước giờ khám 2 giờ; bác sĩ chỉ hủy lịch của mình, không bị giới hạn) |
 | POST | `/appointments/{id}/complete` | doctor/admin | Hoàn thành khám |
 | GET | `/payments/me` · `/payments` · `/payments/{id}` | chủ/admin | Giao dịch |
 | GET | `/payments/vnpay/return` · `/payments/vnpay/ipn` | công khai (xác minh chữ ký) | Callback VNPay |
