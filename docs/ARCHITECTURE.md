@@ -18,100 +18,183 @@
 
 ```mermaid
 flowchart LR
-    P([Bệnh nhân]) --- UC1(Đăng ký)
-    UC1 -. include .-> UC14(Xác minh email bằng OTP)
-    UC14 --- M([Gmail SMTP])
-    P --- UC0(Đăng nhập)
-    D([Bác sĩ]) --- UC0
-    A([Quản trị viên]) --- UC0
-    P --- UC2(Tìm bác sĩ theo chuyên khoa, tên)
-    P --- UC3(Xem lịch trống của bác sĩ)
-    P --- UC4(Đặt lịch khám)
+    P([Bệnh nhân])
+    M([Gmail SMTP])
+    D([Bác sĩ])
+    A([Quản trị viên])
+    G([Cổng thanh toán VNPay])
+    subgraph SYS["Overview Use Case"]
+        UC1(Đăng ký)
+        UC14(Xác minh email bằng OTP)
+        UC0(Đăng nhập)
+        UC2(Tìm bác sĩ theo chuyên khoa, tên)
+        UC3(Xem lịch trống của bác sĩ)
+        UC4(Đặt lịch khám)
+        UC5(Thanh toán trực tuyến)
+        UC6(Xem lịch hẹn của mình)
+        UC9(Xem lịch khám của mình)
+        UC13(Xem tất cả lịch hẹn và giao dịch)
+        UC19(Hủy lịch hẹn)
+        UC17(Hoàn tiền nếu đã thanh toán)
+        UC10(Đánh dấu hoàn thành)
+        UC7(Xem lịch sử thanh toán của mình)
+        UC15(Xem lịch sử thanh toán của lịch khám của mình)
+        UC8(Quản lý lịch làm việc)
+        UC11(Quản lý chuyên khoa và bác sĩ)
+        UC12(Tạo tài khoản đăng nhập cho bác sĩ)
+        UC16(Quản lý tài khoản)
+    end
+    P --- UC1
+    UC1 -. include .-> UC14
+    UC14 --- M
+    P --- UC0
+    D --- UC0
+    A --- UC0
+    P --- UC2
+    P --- UC3
+    P --- UC4
     UC4 -. include .-> UC3
-    UC4 -. include .-> UC5(Thanh toán trực tuyến)
-    UC5 --- G([Cổng thanh toán VNPay])
-    P --- UC6(Xem lịch hẹn của mình)
-    D --- UC9(Xem lịch khám của mình)
-    A --- UC13(Xem tất cả lịch hẹn và giao dịch)
-    P --- UC19(Hủy lịch hẹn)
+    UC4 -. include .-> UC5
+    UC5 --- G
+    P --- UC6
+    D --- UC9
+    A --- UC13
+    P --- UC19
     D --- UC19
     A --- UC19
-    UC17(Hoàn tiền nếu đã thanh toán) -. extend .-> UC19
-    D --- UC10(Đánh dấu hoàn thành)
+    UC17 -. extend .-> UC19
+    D --- UC10
     A --- UC10
-    P --- UC7(Xem lịch sử thanh toán của mình)
-    D --- UC15(Xem lịch sử thanh toán của lịch khám của mình)
-    D --- UC8(Quản lý lịch làm việc)
+    P --- UC7
+    D --- UC15
+    D --- UC8
     A --- UC8
-    A --- UC11(Quản lý chuyên khoa và bác sĩ)
-    UC11 -. include .-> UC12(Tạo tài khoản đăng nhập cho bác sĩ)
-    A --- UC16(Quản lý tài khoản)
+    A --- UC11
+    UC11 -. include .-> UC12
+    A --- UC16
 ```
 
 #### 1.2.2 Auth Service
 
 ```mermaid
 flowchart LR
-    P([Bệnh nhân]) --- A1(Đăng ký bằng Gmail)
-    A1 -. include .-> A2(Xác minh email bằng OTP)
-    A2 --- M([Gmail SMTP])
-    P --- A3(Gửi lại mã OTP)
-    P --- A4(Đăng nhập)
-    D([Bác sĩ]) --- A4
-    AD([Quản trị viên]) --- A4
-    AD --- A6(Xem danh sách tài khoản)
-    AD --- A7(Tạo tài khoản bác sĩ / admin)
+    P([Bệnh nhân])
+    M([Gmail SMTP])
+    D([Bác sĩ])
+    AD([Quản trị viên])
+    subgraph SYS["Auth Service"]
+        A1(Đăng ký bằng Gmail)
+        A2(Xác minh email bằng OTP)
+        A3(Gửi lại mã OTP)
+        A4(Đăng nhập)
+        A6(Xem danh sách tài khoản)
+        A7(Tạo tài khoản bác sĩ / admin)
+    end
+    P --- A1
+    A1 -. include .-> A2
+    A2 --- M
+    P --- A3
+    P --- A4
+    D --- A4
+    AD --- A4
+    AD --- A6
+    AD --- A7
 ```
-
-#### 1.2.3 Doctor Service
 
 ```mermaid
 flowchart LR
-    P([Bệnh nhân / khách]) --- B1(Tìm bác sĩ theo chuyên khoa, tên)
-    P --- B2(Xem lịch trống của bác sĩ)
-    D([Bác sĩ]) --- B3(Tạo / sinh hàng loạt / xóa slot của mình)
-    AD([Quản trị viên]) --- B3
-    AD --- B4(Quản lý chuyên khoa)
-    AD --- B5(Thêm / sửa bác sĩ)
-    B5 -. include .-> B6(Tạo tài khoản đăng nhập)
-    B6 --- AU([Auth Service])
+    P([Bệnh nhân / khách])
+    D([Bác sĩ])
+    AD([Quản trị viên])
+    AU([Auth Service])
+    subgraph SYS["Doctor Service"]
+        B1(Tìm bác sĩ theo chuyên khoa, tên)
+        B2(Xem lịch trống của bác sĩ)
+        B3(Tạo / sinh hàng loạt / xóa slot của mình)
+        B4(Quản lý chuyên khoa)
+        B5(Thêm / sửa bác sĩ)
+        B6(Tạo tài khoản đăng nhập)
+    end
+    P --- B1
+    P --- B2
+    D --- B3
+    AD --- B3
+    AD --- B4
+    AD --- B5
+    B5 -. include .-> B6
+    B6 --- AU
 ```
+
+#### 1.2.4 Appointment Service
 
 #### 1.2.4 Appointment Service
 
 ```mermaid
 flowchart LR
-    P([Bệnh nhân]) --- C1(Đặt lịch khám)
-    C1 -. include .-> C2(Giữ slot)
-    C2 --- DO([Doctor Service])
-    C1 -. include .-> C3(Tạo giao dịch thanh toán)
-    C3 --- PA([Payment Service])
-    P --- C4(Thanh toán lại lịch đang chờ)
-    P --- C5(Xem lịch hẹn của mình)
-    D([Bác sĩ]) --- C6(Xem lịch khám của mình)
-    AD([Quản trị viên]) --- C7(Xem tất cả lịch hẹn)
-    P --- C8(Hủy lịch)
+    P([Bệnh nhân])
+    DO([Doctor Service])
+    PA([Payment Service])
+    D([Bác sĩ])
+    AD([Quản trị viên])
+    subgraph SYS["Appointment Service"]
+        C1(Đặt lịch khám)
+        C2(Giữ slot)
+        C3(Tạo giao dịch thanh toán)
+        C4(Thanh toán lại lịch đang chờ)
+        C5(Xem lịch hẹn của mình)
+        C6(Xem lịch khám của mình)
+        C7(Xem tất cả lịch hẹn)
+        C8(Hủy lịch)
+        C12(Nhả slot và hoàn tiền)
+        C9(Đánh dấu hoàn thành)
+        C10(Báo kết quả thanh toán)
+    end
+    P --- C1
+    C1 -. include .-> C2
+    C2 --- DO
+    C1 -. include .-> C3
+    C3 --- PA
+    P --- C4
+    P --- C5
+    D --- C6
+    AD --- C7
+    P --- C8
     D --- C8
     AD --- C8
-    C8 -. include .-> C12(Nhả slot và hoàn tiền)
-    D --- C9(Đánh dấu hoàn thành)
+    C8 -. include .-> C12
+    D --- C9
     AD --- C9
-    PA --- C10(Báo kết quả thanh toán)
+    PA --- C10
 ```
 
 #### 1.2.5 Payment Service
 
 ```mermaid
 flowchart LR
-    P([Bệnh nhân]) --- E1(Thanh toán lịch hẹn)
-    E1 --- G([Cổng VNPay / mock])
-    G --- E2(Gửi kết quả return / IPN)
-    E7(Hoàn tiền) -. extend .-> E2
-    P --- E3(Xem lịch sử thanh toán của mình)
-    D([Bác sĩ]) --- E4(Xem thanh toán của lịch khám của mình)
-    E4 -. include .-> E8(Hỏi Appointment danh sách lịch của bác sĩ)
-    AD([Quản trị viên]) --- E5(Xem tất cả giao dịch)
-    AP([Appointment Service]) --- E6(Tạo / hủy giao dịch)
+    P([Bệnh nhân])
+    G([Cổng VNPay / mock])
+    D([Bác sĩ])
+    AD([Quản trị viên])
+    AP([Appointment Service])
+    subgraph SYS["Payment Service"]
+        E1(Thanh toán lịch hẹn)
+        E2(Gửi kết quả return / IPN)
+        E7(Hoàn tiền)
+        E3(Xem lịch sử thanh toán của mình)
+        E4(Xem thanh toán của lịch khám của mình)
+        E8(Hỏi Appointment danh sách lịch của bác sĩ)
+        E5(Xem tất cả giao dịch)
+        E6(Tạo / hủy giao dịch)
+    end
+    P --- E1
+    E1 --- G
+    G --- E2
+    E7 -. extend .-> E2
+    P --- E3
+    D --- E4
+    E4 -. include .-> E8
+    AD --- E5
+    AP --- E6
     E7 -. extend .-> E6
 ```
 
