@@ -24,7 +24,6 @@ flowchart LR
     P --- UC0(Đăng nhập)
     D([Bác sĩ]) --- UC0
     A([Quản trị viên]) --- UC0
-    P --- UC18(Xem / sửa hồ sơ cá nhân)
     D --- UC18
     A --- UC18
     P --- UC2(Tìm bác sĩ theo chuyên khoa, tên)
@@ -43,7 +42,7 @@ flowchart LR
     D --- UC10(Đánh dấu hoàn thành)
     A --- UC10
     P --- UC7(Xem lịch sử thanh toán của mình)
-    D --- UC15(Xem lịch sử thanh toán của lịch khám của mình)
+    D --- UC7
     D --- UC8(Quản lý lịch làm việc)
     A --- UC8
     A --- UC11(Quản lý chuyên khoa và bác sĩ)
@@ -62,7 +61,6 @@ flowchart LR
     P --- A4(Đăng nhập)
     D([Bác sĩ]) --- A4
     AD([Quản trị viên]) --- A4
-    P --- A5(Xem / sửa hồ sơ cá nhân)
     D --- A5
     AD --- A5
     AD --- A6(Xem danh sách tài khoản)
