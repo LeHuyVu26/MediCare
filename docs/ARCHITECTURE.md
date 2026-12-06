@@ -379,6 +379,7 @@ stateDiagram-v2
 
 ```mermaid
 erDiagram
+direction LR
     USERS {
         int id PK
         string email UK
@@ -404,6 +405,7 @@ erDiagram
 
 ```mermaid
 erDiagram
+direction LR
     SPECIALTIES ||--o{ DOCTORS : "có"
     DOCTORS ||--o{ TIME_SLOTS : "có lịch"
     SPECIALTIES { int id PK  string name UK  string description }
