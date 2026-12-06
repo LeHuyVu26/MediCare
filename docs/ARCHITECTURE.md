@@ -61,7 +61,6 @@ flowchart LR
     AD([Quản trị viên]) --- A4
     AD --- A6(Xem danh sách tài khoản)
     AD --- A7(Tạo tài khoản bác sĩ / admin)
-    DS([Doctor Service]) --- A8(Tạo / xóa tài khoản bác sĩ nội bộ)
 ```
 
 #### 1.2.3 Doctor Service
@@ -76,7 +75,6 @@ flowchart LR
     AD --- B5(Thêm / sửa bác sĩ)
     B5 -. include .-> B6(Tạo tài khoản đăng nhập)
     B6 --- AU([Auth Service])
-    AP([Appointment Service]) --- B7(Giữ / nhả slot)
 ```
 
 #### 1.2.4 Appointment Service
@@ -99,7 +97,6 @@ flowchart LR
     D --- C9(Đánh dấu hoàn thành)
     AD --- C9
     PA --- C10(Báo kết quả thanh toán)
-    W([Worker nền]) --- C11(Tự động hết hạn sau 15 phút)
 ```
 
 #### 1.2.5 Payment Service
