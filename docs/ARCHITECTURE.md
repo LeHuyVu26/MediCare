@@ -357,6 +357,7 @@ sequenceDiagram
 ```
 Chưa xác minh → `POST /auth/login` trả `403 EMAIL_NOT_VERIFIED` (sau khi đã đúng mật khẩu).
 
+### 3.3 Đặt lịch & thanh toán
 
 ```mermaid
 sequenceDiagram
@@ -389,7 +390,7 @@ sequenceDiagram
     end
 ```
 
-### 3.3 Hủy lịch & hoàn tiền
+### 3.4 Hủy lịch & hoàn tiền
 
 ```mermaid
 sequenceDiagram
@@ -410,7 +411,7 @@ sequenceDiagram
     Note over AP,PA: Doctor/Payment lỗi thì giữ needs_cleanup, worker thử lại mỗi 30s. Lịch hết hạn cũng dọn theo cách này
 ```
 
-### 3.4 Bác sĩ xem lịch sử thanh toán của mình
+### 3.5 Bác sĩ xem lịch sử thanh toán của mình
 
 ```mermaid
 sequenceDiagram
