@@ -130,10 +130,10 @@ Hệ thống luôn **xác minh chữ ký HMAC-SHA512** và **số tiền** của
 
 ---
 
-## 6. Hướng dẫn sử dụng & kịch bản demo (≈ 8 phút)
+## 6. Hướng dẫn sử dụng
 
 1. **Kiến trúc** (1') – mở `docs/ARCHITECTURE.md`: sơ đồ kiến trúc, ERD từng service, vì sao mỗi service một DB.
-2. **Hệ thống chạy** (1') – `docker compose ps` (tất cả healthy) và mở URL ngrok trên điện thoại.
+2. **Hệ thống chạy** (1') – `docker compose ps` (tất cả healthy) và mở URL ngrok.
 3. **Bệnh nhân** (3'): đăng ký bằng Gmail → nhập OTP nhận được trong hộp thư → chọn chuyên khoa *Tim mạch* → *Xem lịch* → chọn ngày & giờ → **Đặt lịch & thanh toán** → bấm *Thanh toán thành công* → lịch chuyển `CONFIRMED`.
 4. **Đặt trùng slot** (30") – đăng nhập tài khoản bệnh nhân thứ hai, đặt đúng slot đó → báo lỗi 409 (chống double-booking).
 5. **Hủy lịch** (30") – hủy lịch đã xác nhận → slot được nhả, giao dịch `REFUNDED`.
@@ -226,33 +226,7 @@ medicare/
 
 ---
 
-## 11. Đối chiếu phiếu chấm (rubric)
-
-| Tiêu chí | Đáp ứng ở đâu |
-|---|---|
-| Phân tích & thiết kế (1.5) | `docs/ARCHITECTURE.md`: Use Case, quy tắc nghiệp vụ, ERD 4 database, sequence, state diagram |
-| Kiến trúc Microservices (1.5) | 4 service tách trách nhiệm + gateway; DB riêng; giao tiếp REST; sơ đồ kiến trúc |
-| Chức năng & nghiệp vụ (1.5) | Tìm bác sĩ, xem slot, đặt/hủy/hoàn thành lịch, thanh toán, hoàn tiền, hết hạn, phân vai trò |
-| Giao tiếp & tích hợp (1.0) | REST giữa service, retry/timeout, bù trừ; tích hợp VNPay (return + IPN); mã lỗi chuẩn |
-| Dữ liệu & bảo mật (1.0) | DB per service, tham chiếu mềm; JWT + RBAC; bcrypt; xác minh email bằng OTP (HMAC, hết hạn, giới hạn số lần thử); khóa nội bộ `/internal`; HMAC VNPay; rate limit login |
-| Đóng gói & triển khai (1.0) | Docker + Compose, healthcheck, `depends_on`; ngrok truy cập Internet |
-| Giám sát (1.0) | Prometheus + Grafana dashboard có chỉ số kỹ thuật & nghiệp vụ |
-| Kiểm thử & chất lượng mã (0.5) | pytest cho 4 service + e2e; cấu trúc module rõ ràng (config/models/schemas/security/main) |
-| Báo cáo, Demo, Hỏi đáp (1.0) | Tài liệu này + kịch bản demo (mục 6) + mục 12 chuẩn bị câu hỏi |
-
----
-
-## 12. Gợi ý trả lời câu hỏi phản biện
-
-- **Vì sao mỗi service một database?** Độc lập triển khai/mở rộng, tránh coupling qua schema; đổi lại phải xử lý nhất quán bằng API + bù trừ.
-- **Chống đặt trùng slot thế nào?** `UPDATE time_slots SET is_booked=true WHERE id=? AND is_booked=false` – thao tác nguyên tử ở DB, chỉ một request thành công.
-- **Nếu Payment chết giữa chừng?** Khi tạo giao dịch lỗi → bù trừ ngay (nhả slot, hủy lịch). Khi đã thu tiền mà Appointment chết → Payment đánh dấu `notified=false` và worker gửi lại; nếu lịch đã hết hạn → tự hoàn tiền.
-- **Vì sao service tự xác minh JWT thay vì gọi Auth?** Stateless, nhanh, Auth chết không kéo cả hệ thống chết. Nhược điểm: khó thu hồi token ngay (khắc phục bằng thời hạn ngắn).
-- **Hướng nâng cao:** thay REST đồng bộ bằng message broker (RabbitMQ/Kafka) + outbox pattern; circuit breaker; JWT bất đối xứng (RS256) + refresh token; tracing (OpenTelemetry/Jaeger); CI/CD; Alembic migration.
-
----
-
-## 13. Xử lý sự cố
+## 11. Xử lý sự cố
 
 | Vấn đề | Cách xử lý |
 |---|---|
